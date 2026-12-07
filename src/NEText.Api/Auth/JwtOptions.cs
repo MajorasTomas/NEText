@@ -12,7 +12,11 @@ public class JwtOptions
 
     public string Key { get; set; } = string.Empty;
 
-    public int ExpiresMinutes { get; set; } = 60;
+    public const string SecurityStampClaim = "stamp";
+
+    public int ExpiresMinutes { get; set; } = 15;
+
+    public int RefreshTokenDays { get; set; } = 30;
 
     public SymmetricSecurityKey GetSigningKey() => new(Encoding.UTF8.GetBytes(Key));
 }

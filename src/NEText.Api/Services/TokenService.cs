@@ -29,7 +29,8 @@ public class TokenService : ITokenService
             Claims = new Dictionary<string, object>
             {
                 [JwtRegisteredClaimNames.Sub] = user.Id.ToString(),
-                [JwtRegisteredClaimNames.UniqueName] = user.Username
+                [JwtRegisteredClaimNames.UniqueName] = user.Username,
+                [JwtOptions.SecurityStampClaim] = user.SecurityStamp.ToString()
             },
 
             SigningCredentials = new SigningCredentials(_options.GetSigningKey(), SecurityAlgorithms.HmacSha256)

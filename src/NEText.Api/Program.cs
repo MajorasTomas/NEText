@@ -75,7 +75,8 @@ builder.Services
                     context.Token = accessToken;
                 }
                 return Task.CompletedTask;
-            }
+            },
+            OnTokenValidated = TokenStampValidator.ValidateAsync
         };
     });
 builder.Services.AddAuthorization();
@@ -88,7 +89,10 @@ builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddSingleton<ITokenService, TokenService>();
 
 builder.Services.AddScoped<IChatNotifier, ChatNotifier>();
+builder.Services.AddScoped<ISessionService, SessionService>();
 builder.Services.AddScoped<IUserService, UserService>();
+builder.Services.AddScoped<IAccountService, AccountService>();
+builder.Services.AddScoped<IBlockService, BlockService>();
 builder.Services.AddScoped<IFriendService, FriendService>();
 builder.Services.AddScoped<IConversationService, ConversationService>();
 builder.Services.AddScoped<IGroupService, GroupService>();

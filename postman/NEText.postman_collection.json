@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "NEText API",
-    "description": "Start the database (docker compose up -d) and the API (dotnet run --project src/NEText.Api) first.\n\nRun Login first: its token is sent with every request. Search users stores the first result as {{userId}}, which is the target of the friend, conversation and group requests.",
+    "description": "Start the database (docker compose up -d) and the API (dotnet run --project src/NEText.Api) first.\n\nRun Login first: its token is sent with every request. Access tokens last 15 minutes; run Refresh session to get a new one. Search users stores the first result as {{userId}}, which is the target of the friend, conversation and group requests.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "auth": {
@@ -21,6 +21,10 @@
     },
     {
       "key": "token",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
       "value": ""
     },
     {
@@ -102,6 +106,7 @@
                 "exec": [
                   "if (pm.response.code === 200) {",
                   "  pm.collectionVariables.set('token', pm.response.json().accessToken);",
+                  "  pm.collectionVariables.set('refreshToken', pm.response.json().refreshToken);",
                   "  pm.collectionVariables.set('myId', pm.response.json().user.id);",
                   "}"
                 ]
@@ -132,10 +137,159 @@
           }
         },
         {
+          "name": "Refresh session",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('token', pm.response.json().accessToken);",
+                  "  pm.collectionVariables.set('refreshToken', pm.response.json().refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/refresh"
+          }
+        },
+        {
+          "name": "Logout",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"refreshToken\": \"{{refreshToken}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/auth/logout"
+          }
+        },
+        {
           "name": "Me",
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/auth/me"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Account",
+      "item": [
+        {
+          "name": "Change username",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"justinas\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/account/username"
+          }
+        },
+        {
+          "name": "Change password",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('token', pm.response.json().accessToken);",
+                  "  pm.collectionVariables.set('refreshToken', pm.response.json().refreshToken);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"currentPassword\": \"password123\",\n  \"newPassword\": \"newpassword123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/account/password"
+          }
+        },
+        {
+          "name": "Delete account",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"password\": \"password123\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/account"
           }
         }
       ]
@@ -182,6 +336,32 @@
           "request": {
             "method": "GET",
             "url": "{{baseUrl}}/api/users/{{userId}}"
+          }
+        }
+      ]
+    },
+    {
+      "name": "Blocks",
+      "item": [
+        {
+          "name": "Blocked users",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}/api/blocks"
+          }
+        },
+        {
+          "name": "Block user",
+          "request": {
+            "method": "PUT",
+            "url": "{{baseUrl}}/api/blocks/{{userId}}"
+          }
+        },
+        {
+          "name": "Unblock user",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/blocks/{{userId}}"
           }
         }
       ]

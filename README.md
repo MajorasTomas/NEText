@@ -28,6 +28,14 @@ Testing: import `postman/NEText.postman_collection.json` into Postman. Register,
 
 Stop the database with `docker compose down` (data is kept). `docker compose down -v` deletes all data.
 
+## Sessions
+
+Login returns a short-lived `accessToken` (15 minutes, sent as `Authorization: Bearer ...`) and a long-lived `refreshToken` (30 days). When the access token expires, `POST /api/auth/refresh` with the refresh token returns a new pair; the old refresh token stops working 30 seconds later. `POST /api/auth/logout` ends the session. Refresh tokens are stored only as SHA-256 hashes.
+
+Every access token carries the user's security stamp. Changing the password or deleting the account replaces the stamp, so all existing tokens stop working immediately and all refresh tokens are revoked.
+
+Deleting an account keeps the user row with an anonymous `deleted-user-...` name, so other people's chat history stays readable. Friendships, requests, blocks and group memberships are removed; the email and username become free to register again.
+
 ## Real-time updates (SignalR)
 
 Logged-in clients connect to the hub at `/hubs/chat` (token as `?access_token=...`, since WebSockets can't send an `Authorization` header). After every change the API pushes an event to everyone involved:

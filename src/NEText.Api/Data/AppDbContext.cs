@@ -14,6 +14,8 @@ public class AppDbContext : DbContext
     public DbSet<Conversation> Conversations => Set<Conversation>();
     public DbSet<ConversationParticipant> ConversationParticipants => Set<ConversationParticipant>();
     public DbSet<Message> Messages => Set<Message>();
+    public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
+    public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -102,6 +104,38 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(message => new { message.ConversationId, message.SentAtUtc });
+        });
+
+        modelBuilder.Entity<RefreshToken>(entity =>
+        {
+            entity.HasKey(token => token.Id);
+
+            entity.Property(token => token.TokenHash).HasMaxLength(64);
+            entity.HasIndex(token => token.TokenHash).IsUnique();
+
+            entity.HasOne(token => token.User)
+                .WithMany()
+                .HasForeignKey(token => token.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(token => token.UserId);
+        });
+
+        modelBuilder.Entity<UserBlock>(entity =>
+        {
+            entity.HasKey(block => new { block.BlockerId, block.BlockedId });
+
+            entity.HasOne(block => block.Blocker)
+                .WithMany()
+                .HasForeignKey(block => block.BlockerId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(block => block.Blocked)
+                .WithMany()
+                .HasForeignKey(block => block.BlockedId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(block => block.BlockedId);
         });
     }
 }

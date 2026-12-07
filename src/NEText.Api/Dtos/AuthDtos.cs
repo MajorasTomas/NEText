@@ -19,4 +19,13 @@ public record LoginRequest(
     [Required] string Password
 );
 
-public record LoginResponse(string AccessToken, DateTime ExpiresAtUtc, CurrentUserDto User);
+public record LoginResponse(
+    string AccessToken,
+    DateTime ExpiresAtUtc,
+    string RefreshToken,
+    DateTime RefreshTokenExpiresAtUtc,
+    CurrentUserDto User);
+
+public record RefreshRequest(
+    [Required] string RefreshToken
+);

@@ -10,7 +10,7 @@ public interface IUserService
 
     Task<CurrentUserDto> GetCurrentUserAsync(Guid userId);
 
-    Task<UserDto> GetByIdAsync(Guid id);
+    Task<UserDto> GetByIdAsync(Guid myId, Guid id);
 
-    Task<List<UserDto>> SearchAsync(string query);
+    Task<List<UserDto>> SearchAsync(Guid myId, string query);
 }

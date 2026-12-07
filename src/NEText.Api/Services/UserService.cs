@@ -14,13 +14,13 @@ public class UserService : IUserService
 
     private readonly AppDbContext _db;
     private readonly IPasswordHasher<User> _passwordHasher;
-    private readonly ITokenService _tokens;
+    private readonly ISessionService _sessions;
 
-    public UserService(AppDbContext db, IPasswordHasher<User> passwordHasher, ITokenService tokens)
+    public UserService(AppDbContext db, IPasswordHasher<User> passwordHasher, ISessionService sessions)
     {
         _db = db;
         _passwordHasher = passwordHasher;
-        _tokens = tokens;
+        _sessions = sessions;
     }
 
     public async Task<UserDto> RegisterAsync(RegisterRequest request)
@@ -42,6 +42,7 @@ public class UserService : IUserService
             Id = Guid.CreateVersion7(),
             Username = username,
             Email = email,
+            SecurityStamp = Guid.NewGuid(),
             CreatedAtUtc = DateTime.UtcNow
         };
         user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
@@ -76,11 +77,9 @@ public class UserService : IUserService
         if (result == PasswordVerificationResult.SuccessRehashNeeded)
         {
             user.PasswordHash = _passwordHasher.HashPassword(user, request.Password);
-            await _db.SaveChangesAsync();
         }
 
-        var token = _tokens.CreateToken(user);
-        return new LoginResponse(token.Token, token.ExpiresAtUtc, ToCurrentUserDto(user));
+        return await _sessions.StartAsync(user);
     }
 
     public async Task<CurrentUserDto> GetCurrentUserAsync(Guid userId)
@@ -91,25 +90,30 @@ public class UserService : IUserService
         return ToCurrentUserDto(user);
     }
 
-    public async Task<UserDto> GetByIdAsync(Guid id)
+    public async Task<UserDto> GetByIdAsync(Guid myId, Guid id)
     {
-        var user = await _db.Users.FindAsync(id)
-            ?? throw new NotFoundException($"User '{id}' was not found.");
-
-        return ToDto(user);
+        return await VisibleTo(myId)
+                   .Where(u => u.Id == id)
+                   .Select(u => new UserDto(u.Id, u.Username, u.CreatedAtUtc))
+                   .FirstOrDefaultAsync()
+               ?? throw new NotFoundException($"User '{id}' was not found.");
     }
 
-    public async Task<List<UserDto>> SearchAsync(string query)
+    public async Task<List<UserDto>> SearchAsync(Guid myId, string query)
     {
         var pattern = $"%{query.Trim()}%";
 
-        return await _db.Users
+        return await VisibleTo(myId)
             .Where(u => EF.Functions.ILike(u.Username, pattern))
             .OrderBy(u => u.Username)
             .Take(MaxSearchResults)
             .Select(u => new UserDto(u.Id, u.Username, u.CreatedAtUtc))
             .ToListAsync();
     }
+
+    private IQueryable<User> VisibleTo(Guid myId) =>
+        _db.Users.Where(u => u.DeletedAtUtc == null
+                             && !_db.UserBlocks.Any(b => b.BlockerId == u.Id && b.BlockedId == myId));
 
     private static UserDto ToDto(User u) => new(u.Id, u.Username, u.CreatedAtUtc);
 

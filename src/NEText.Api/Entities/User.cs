@@ -10,5 +10,9 @@ public class User
 
     public string PasswordHash { get; set; } = string.Empty;
 
+    public Guid SecurityStamp { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
+
+    public DateTime? DeletedAtUtc { get; set; }
 }

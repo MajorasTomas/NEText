@@ -33,9 +33,15 @@ public class FriendService : IFriendService
         {
             throw new BadRequestException("You can't send a friend request to yourself.");
         }
-        if (!await _db.Users.AnyAsync(u => u.Id == toUserId))
+        if (!await _db.Users.AnyAsync(u => u.Id == toUserId
+                                           && u.DeletedAtUtc == null
+                                           && !_db.UserBlocks.Any(b => b.BlockerId == toUserId && b.BlockedId == myId)))
         {
             throw new NotFoundException($"User '{toUserId}' was not found.");
+        }
+        if (await _db.UserBlocks.AnyAsync(b => b.BlockerId == myId && b.BlockedId == toUserId))
+        {
+            throw new ForbiddenException("You blocked this user. Unblock them first.");
         }
 
         var request = await FindBetweenAsync(myId, toUserId);
