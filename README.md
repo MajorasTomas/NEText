@@ -47,3 +47,11 @@ After changing entities or `AppDbContext`:
 dotnet ef migrations add <DescriptiveName> --project src/NEText.Api --output-dir Data/Migrations
 dotnet ef database update --project src/NEText.Api
 ```
+
+## Tests
+
+Integration tests live in `tests/NEText.Api.Tests` (xUnit). Each run starts the real API in memory and a throwaway PostgreSQL container (Testcontainers), so Docker must be running. Your local database is not touched.
+
+```bash
+dotnet test --project tests/NEText.Api.Tests
+```

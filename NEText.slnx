@@ -2,4 +2,7 @@
   <Folder Name="/src/">
     <Project Path="src/NEText.Api/NEText.Api.csproj" />
   </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/NEText.Api.Tests/NEText.Api.Tests.csproj" />
+  </Folder>
 </Solution>
