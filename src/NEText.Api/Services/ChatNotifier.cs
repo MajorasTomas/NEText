@@ -32,6 +32,9 @@ public class ChatNotifier : IChatNotifier
     public Task ConversationsChangedAsync(IEnumerable<Guid> userIds) =>
         _hub.Clients.Users(ToStrings(userIds)).ConversationsChanged();
 
+    public Task FriendsChangedAsync(IEnumerable<Guid> userIds) =>
+        _hub.Clients.Users(ToStrings(userIds)).FriendsChanged();
+
     public Task<List<Guid>> GetParticipantIdsAsync(Guid conversationId) =>
         _db.ConversationParticipants
             .Where(p => p.ConversationId == conversationId)

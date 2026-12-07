@@ -37,6 +37,7 @@ Logged-in clients connect to the hub at `/hubs/chat` (token as `?access_token=..
 | `MessageCreated` | `MessageDto` | a message is sent |
 | `MessageUpdated` | `MessageDto` | a message is edited or deleted |
 | `ConversationsChanged` | none | a chat or group is created, renamed or deleted, members or roles change, or a chat is marked as read |
+| `FriendsChanged` | none | a friend request is sent, accepted, declined or cancelled, or a friend is removed |
 
 ## Database changes
 

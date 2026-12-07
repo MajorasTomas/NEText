@@ -9,4 +9,6 @@ public interface IChatClient
     Task MessageUpdated(MessageDto message);
 
     Task ConversationsChanged();
+
+    Task FriendsChanged();
 }

@@ -11,10 +11,12 @@ namespace NEText.Api.Services;
 public class FriendService : IFriendService
 {
     private readonly AppDbContext _db;
+    private readonly IChatNotifier _notifier;
 
-    public FriendService(AppDbContext db)
+    public FriendService(AppDbContext db, IChatNotifier notifier)
     {
         _db = db;
+        _notifier = notifier;
     }
 
     private static readonly Expression<Func<FriendRequest, FriendRequestDto>> ToDto = r => new FriendRequestDto(
@@ -82,6 +84,7 @@ public class FriendService : IFriendService
             throw new ConflictException("Friend request already sent.");
         }
 
+        await _notifier.FriendsChangedAsync([myId, toUserId]);
         return await GetDtoAsync(request.Id);
     }
 
@@ -111,6 +114,8 @@ public class FriendService : IFriendService
         request.RespondedAtUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 
+        await _notifier.FriendsChangedAsync([request.FromUserId, request.ToUserId]);
+
         return await GetDtoAsync(request.Id);
     }
 
@@ -121,6 +126,8 @@ public class FriendService : IFriendService
         request.Status = FriendRequestStatus.Declined;
         request.RespondedAtUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+
+        await _notifier.FriendsChangedAsync([request.FromUserId, request.ToUserId]);
     }
 
     public async Task CancelAsync(Guid myId, Guid requestId)
@@ -131,6 +138,8 @@ public class FriendService : IFriendService
 
         _db.FriendRequests.Remove(request);
         await _db.SaveChangesAsync();
+
+        await _notifier.FriendsChangedAsync([request.FromUserId, request.ToUserId]);
     }
 
     public async Task<List<FriendDto>> GetFriendsAsync(Guid myId)
@@ -165,6 +174,8 @@ public class FriendService : IFriendService
 
         _db.FriendRequests.Remove(request);
         await _db.SaveChangesAsync();
+
+        await _notifier.FriendsChangedAsync([myId, friendUserId]);
     }
 
     public async Task<bool> AreFriendsAsync(Guid userA, Guid userB)
