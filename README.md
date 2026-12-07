@@ -28,6 +28,16 @@ Testing: import `postman/NEText.postman_collection.json` into Postman. Register,
 
 Stop the database with `docker compose down` (data is kept). `docker compose down -v` deletes all data.
 
+## Real-time updates (SignalR)
+
+Logged-in clients connect to the hub at `/hubs/chat` (token as `?access_token=...`, since WebSockets can't send an `Authorization` header). After every change the API pushes an event to everyone involved:
+
+| Event | Payload | Sent when |
+|---|---|---|
+| `MessageCreated` | `MessageDto` | a message is sent |
+| `MessageUpdated` | `MessageDto` | a message is edited or deleted |
+| `ConversationsChanged` | none | a chat or group is created, renamed or deleted, members or roles change, or a chat is marked as read |
+
 ## Database changes
 
 After changing entities or `AppDbContext`:

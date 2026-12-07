@@ -14,12 +14,14 @@ public class GroupService : IGroupService
     private readonly AppDbContext _db;
     private readonly IFriendService _friends;
     private readonly IConversationService _conversations;
+    private readonly IChatNotifier _notifier;
 
-    public GroupService(AppDbContext db, IFriendService friends, IConversationService conversations)
+    public GroupService(AppDbContext db, IFriendService friends, IConversationService conversations, IChatNotifier notifier)
     {
         _db = db;
         _friends = friends;
         _conversations = conversations;
+        _notifier = notifier;
     }
 
     private static readonly Expression<Func<ConversationParticipant, GroupMemberDto>> ToMemberDto = p => new GroupMemberDto(
@@ -71,6 +73,7 @@ public class GroupService : IGroupService
 
         _db.Conversations.Add(group);
         await _db.SaveChangesAsync();
+        await _notifier.ConversationsChangedAsync([myId, .. otherIds]);
 
         return await _conversations.GetAsync(myId, group.Id);
     }
@@ -129,6 +132,7 @@ public class GroupService : IGroupService
             LastReadAtUtc = now
         });
         await _db.SaveChangesAsync();
+        await NotifyMembersAsync(groupId);
 
         return await GetMemberDtoAsync(groupId, userId);
     }
@@ -146,13 +150,16 @@ public class GroupService : IGroupService
                          .FirstOrDefaultAsync(p => p.ConversationId == groupId && p.UserId == userId)
                      ?? throw new NotFoundException("This user is not a member of the group.");
 
+        var affected = await _notifier.GetParticipantIdsAsync(groupId);
         _db.ConversationParticipants.Remove(member);
         await _db.SaveChangesAsync();
+        await _notifier.ConversationsChangedAsync(affected);
     }
 
     public async Task LeaveAsync(Guid myId, Guid groupId)
     {
         var me = await FindMyMembershipAsync(myId, groupId);
+        var affected = await _notifier.GetParticipantIdsAsync(groupId);
         _db.ConversationParticipants.Remove(me);
 
         var others = await _db.ConversationParticipants
@@ -172,6 +179,7 @@ public class GroupService : IGroupService
         }
 
         await _db.SaveChangesAsync();
+        await _notifier.ConversationsChangedAsync(affected);
     }
 
     public async Task<ConversationDto> RenameAsync(Guid myId, Guid groupId, string name)
@@ -180,6 +188,7 @@ public class GroupService : IGroupService
 
         me.Conversation.Name = RequireName(name);
         await _db.SaveChangesAsync();
+        await NotifyMembersAsync(groupId);
 
         return await _conversations.GetAsync(myId, groupId);
     }
@@ -204,6 +213,7 @@ public class GroupService : IGroupService
 
         member.Role = role;
         await _db.SaveChangesAsync();
+        await NotifyMembersAsync(groupId);
 
         return await GetMemberDtoAsync(groupId, userId);
     }
@@ -214,6 +224,7 @@ public class GroupService : IGroupService
 
         me.Nickname = string.IsNullOrWhiteSpace(nickname) ? null : nickname.Trim();
         await _db.SaveChangesAsync();
+        await NotifyMembersAsync(groupId);
 
         return await GetMemberDtoAsync(groupId, myId);
     }
@@ -221,9 +232,16 @@ public class GroupService : IGroupService
     public async Task DeleteAsync(Guid myId, Guid groupId)
     {
         var me = await RequireAdminAsync(myId, groupId);
+        var affected = await _notifier.GetParticipantIdsAsync(groupId);
 
         _db.Conversations.Remove(me.Conversation);
         await _db.SaveChangesAsync();
+        await _notifier.ConversationsChangedAsync(affected);
+    }
+
+    private async Task NotifyMembersAsync(Guid groupId)
+    {
+        await _notifier.ConversationsChangedAsync(await _notifier.GetParticipantIdsAsync(groupId));
     }
 
     private async Task<ConversationParticipant> FindMyMembershipAsync(Guid myId, Guid groupId)

@@ -11,11 +11,13 @@ public class ConversationService : IConversationService
 {
     private readonly AppDbContext _db;
     private readonly IFriendService _friends;
+    private readonly IChatNotifier _notifier;
 
-    public ConversationService(AppDbContext db, IFriendService friends)
+    public ConversationService(AppDbContext db, IFriendService friends, IChatNotifier notifier)
     {
         _db = db;
         _friends = friends;
+        _notifier = notifier;
     }
 
     private static readonly Expression<Func<Message, MessageDto>> ToMessageDto = m => new MessageDto(
@@ -71,6 +73,7 @@ public class ConversationService : IConversationService
 
         _db.Conversations.Add(conversation);
         await _db.SaveChangesAsync();
+        await _notifier.ConversationsChangedAsync([myId, otherUserId]);
 
         return (await GetAsync(myId, conversation.Id), true);
     }
@@ -91,6 +94,7 @@ public class ConversationService : IConversationService
         var me = await FindMyParticipationAsync(myId, conversationId);
         me.LastReadAtUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        await _notifier.ConversationsChangedAsync([myId]);
     }
 
     public async Task<List<MessageDto>> GetMessagesAsync(Guid myId, Guid conversationId, MessageListQuery options)
@@ -165,7 +169,10 @@ public class ConversationService : IConversationService
         me.LastReadAtUtc = now;
 
         await _db.SaveChangesAsync();
-        return await GetMessageDtoAsync(message.Id);
+
+        var sent = await GetMessageDtoAsync(message.Id);
+        await _notifier.MessageCreatedAsync(sent);
+        return sent;
     }
 
     public async Task<MessageDto> EditMessageAsync(Guid myId, Guid messageId, string text)
@@ -185,7 +192,9 @@ public class ConversationService : IConversationService
         message.EditedAtUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync();
 
-        return await GetMessageDtoAsync(message.Id);
+        var edited = await GetMessageDtoAsync(message.Id);
+        await _notifier.MessageUpdatedAsync(edited);
+        return edited;
     }
 
     public async Task DeleteMessageAsync(Guid myId, Guid messageId)
@@ -204,6 +213,8 @@ public class ConversationService : IConversationService
         message.Text = string.Empty;
         message.DeletedAtUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+
+        await _notifier.MessageUpdatedAsync(await GetMessageDtoAsync(message.Id));
     }
 
     private IQueryable<ConversationDto> QueryConversations(Guid myId, Guid? conversationId = null, ConversationType? type = null)
