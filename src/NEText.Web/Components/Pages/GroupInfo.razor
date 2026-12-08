@@ -18,8 +18,27 @@
 
     @if (group is not null && me is not null)
     {
-        <h1 class="mt-2">@group.Title</h1>
-        <p class="text-muted">@group.MemberCount members · you are @(me.Role == ParticipantRole.Admin ? "an admin" : "a member")</p>
+        <div class="profile-header mt-2">
+            <Avatar Name="@group.Title" Group="true" ImageUrl="@group.AvatarUrl" Size="80" />
+            <div>
+                <h1 class="h3 m-0">@group.Title</h1>
+                <div class="text-muted">@group.MemberCount members · you are @(me.Role == ParticipantRole.Admin ? "an admin" : "a member")</div>
+                @if (IsAdmin)
+                {
+                    <div class="d-flex gap-2 mt-2">
+                        <InputFile @key="pictureInputKey" id="group-picture-input" class="d-none"
+                                   accept="image/jpeg,image/png,image/gif,image/webp" OnChange="OnPictureSelectedAsync" />
+                        <label for="group-picture-input" class="btn btn-sm btn-outline-primary @(pictureBusy ? "disabled" : "")">
+                            @(group.AvatarUrl is null ? "Upload group picture" : "Change group picture")
+                        </label>
+                        @if (group.AvatarUrl is not null)
+                        {
+                            <button type="button" class="btn btn-sm btn-outline-secondary" disabled="@pictureBusy" @onclick="RemovePictureAsync">Remove</button>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
 
         @if (IsAdmin)
         {
@@ -119,6 +138,8 @@
     private string addUserId = "";
     private string? error;
     private string? notice;
+    private int pictureInputKey;
+    private bool pictureBusy;
 
     private bool IsAdmin => me?.Role == ParticipantRole.Admin;
 
@@ -161,6 +182,44 @@
         var memberIds = members.Select(member => member.User.Id).ToHashSet();
         var friends = await Api.GetFriendsAsync();
         addableFriends = friends.Where(friend => !memberIds.Contains(friend.UserId)).ToList();
+    }
+
+    private async Task OnPictureSelectedAsync(InputFileChangeEventArgs e)
+    {
+        var file = e.File;
+        pictureBusy = true;
+        await RunAsync(async () =>
+        {
+            if (!file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            {
+                error = $"'{file.Name}' is not an image.";
+                return;
+            }
+            if (file.Size > ApiClient.MaxImageBytes)
+            {
+                error = $"'{file.Name}' is larger than {ApiClient.MaxImageBytes / 1024 / 1024} MB.";
+                return;
+            }
+
+            await using var stream = file.OpenReadStream(ApiClient.MaxImageBytes);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+            group = await Api.UploadGroupAvatarAsync(GroupId, new ImageUpload(file.Name, file.ContentType, buffer.ToArray()));
+            notice = "Group picture updated.";
+        });
+        pictureBusy = false;
+        pictureInputKey++;
+    }
+
+    private async Task RemovePictureAsync()
+    {
+        pictureBusy = true;
+        await RunAsync(async () =>
+        {
+            group = await Api.RemoveGroupAvatarAsync(GroupId);
+            notice = "Group picture removed.";
+        });
+        pictureBusy = false;
     }
 
     private Task RenameAsync() => RunAsync(async () =>

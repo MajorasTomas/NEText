@@ -88,6 +88,10 @@
                 <li class="list-group-item d-flex justify-content-between align-items-center">
                     <span>
                         @friend.Username
+                        @if (Chat.IsOnline(friend.UserId))
+                        {
+                            <span class="presence-label ms-2"><span class="presence-dot"></span>online</span>
+                        }
                         <span class="text-muted small ms-2">since @friend.FriendsSinceUtc.ToLocalTime().ToString("d")</span>
                     </span>
                     <span>
@@ -133,6 +137,7 @@
     {
         Chat.FriendsChanged += OnFriendsChanged;
         Chat.Reconnected += OnFriendsChanged;
+        Chat.PresenceChanged += OnPresenceChanged;
         return RunAsync(ReloadAsync);
     }
 
@@ -216,10 +221,13 @@
         Nav.NavigateTo($"chats/{conversation.Id}");
     });
 
+    private Task OnPresenceChanged() => InvokeAsync(StateHasChanged);
+
     public void Dispose()
     {
         Chat.FriendsChanged -= OnFriendsChanged;
         Chat.Reconnected -= OnFriendsChanged;
+        Chat.PresenceChanged -= OnPresenceChanged;
     }
 
     private async Task RunAsync(Func<Task> action)

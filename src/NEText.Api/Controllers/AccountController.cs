@@ -51,5 +51,5 @@ public class AccountController : ControllerBase
         return NoContent();
     }
 
-    private const long MaxAvatarRequestBytes = AccountService.MaxAvatarBytes + 1024 * 1024;
+    private const long MaxAvatarRequestBytes = AvatarService.MaxBytes + 1024 * 1024;
 }

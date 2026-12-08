@@ -65,6 +65,8 @@ public class AppDbContext : DbContext
                 .HasMaxLength(16);
 
             entity.Property(conversation => conversation.Name).HasMaxLength(64);
+
+            entity.HasIndex(conversation => conversation.AvatarId).IsUnique();
         });
 
         modelBuilder.Entity<ConversationParticipant>(entity =>
@@ -105,6 +107,11 @@ public class AppDbContext : DbContext
                 .WithMany()
                 .HasForeignKey(message => message.SenderId)
                 .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(message => message.ReplyTo)
+                .WithMany()
+                .HasForeignKey(message => message.ReplyToMessageId)
+                .OnDelete(DeleteBehavior.SetNull);
 
             entity.HasIndex(message => new { message.ConversationId, message.SentAtUtc });
         });

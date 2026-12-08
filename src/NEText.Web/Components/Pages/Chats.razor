@@ -25,7 +25,8 @@
         @foreach (var conversation in conversations)
         {
             <div class="chat-list-item d-flex align-items-center gap-2 @(conversation.Id == ConversationId ? "active" : "")" @onclick="() => Open(conversation.Id)">
-                <Avatar Name="@conversation.Title" Seed="@conversation.OtherUser?.Id" ImageUrl="@conversation.OtherUser?.AvatarUrl" Group="@(conversation.Type == ConversationType.Group)" />
+                <Avatar Name="@conversation.Title" Seed="@conversation.OtherUser?.Id" ImageUrl="@conversation.ImageUrl"
+                        Group="@(conversation.Type == ConversationType.Group)" Online="@IsOtherUserOnline(conversation)" />
                 <div class="flex-grow-1" style="min-width: 0">
                     <div class="d-flex justify-content-between align-items-center">
                         <strong class="text-truncate">@conversation.Title</strong>
@@ -55,22 +56,78 @@
         }
         else
         {
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h4 class="m-0">@current.Title</h4>
-                @if (current.Type == ConversationType.Group)
-                {
-                    <a class="btn btn-sm btn-outline-secondary" href="groups/@current.Id">Group info · @current.MemberCount members</a>
-                }
+            <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
+                <div class="d-flex align-items-center gap-2" style="min-width: 0">
+                    <Avatar Name="@current.Title" Seed="@current.OtherUser?.Id" ImageUrl="@current.ImageUrl"
+                            Group="@(current.Type == ConversationType.Group)" Online="@IsOtherUserOnline(current)" Size="36" />
+                    <div style="min-width: 0">
+                        <h4 class="m-0 text-truncate">@current.Title</h4>
+                        @if (ActivityText(current) is string activity)
+                        {
+                            <div class="chat-activity">@activity</div>
+                        }
+                    </div>
+                </div>
+                <div class="d-flex gap-2 flex-shrink-0">
+                    <button type="button" class="btn btn-sm @(searchOpen ? "btn-secondary" : "btn-outline-secondary")"
+                            title="Search in this chat" aria-label="Search in this chat" @onclick="ToggleSearch">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M11.742 10.344a6.5 6.5 0 1 0-1.397 1.398h-.001q.044.06.098.115l3.85 3.85a1 1 0 0 0 1.415-1.414l-3.85-3.85a1 1 0 0 0-.115-.1zM12 6.5a5.5 5.5 0 1 1-11 0 5.5 5.5 0 0 1 11 0" />
+                        </svg>
+                    </button>
+                    @if (current.Type == ConversationType.Group)
+                    {
+                        <a class="btn btn-sm btn-outline-secondary" href="groups/@current.Id">Group info · @current.MemberCount members</a>
+                    }
+                </div>
             </div>
 
+            @if (searchOpen)
+            {
+                <div class="chat-search mb-2">
+                    <form class="d-flex gap-2" @onsubmit="SearchAsync">
+                        <input id="chat-search-input" class="form-control form-control-sm" placeholder="Search in this chat…" maxlength="100"
+                               @bind="searchQuery" @bind:event="oninput" />
+                        <button class="btn btn-sm btn-primary" type="submit" disabled="@(searchQuery.Trim().Length < 2)">Search</button>
+                    </form>
+                    @if (searchResults is not null)
+                    {
+                        @if (searchResults.Count == 0)
+                        {
+                            <p class="text-muted small m-0 mt-2">No messages found.</p>
+                        }
+                        else
+                        {
+                            <div class="search-results mt-2">
+                                @foreach (var result in searchResults)
+                                {
+                                    <button type="button" class="search-result" @onclick="() => JumpToAsync(result.Id)">
+                                        <span class="search-result-meta"><strong>@result.SenderUsername</strong> · @result.SentAtUtc.ToLocalTime().ToString("g")</span>
+                                        <span class="search-result-text">@result.Text</span>
+                                    </button>
+                                }
+                            </div>
+                        }
+                    }
+                </div>
+            }
+
             <div class="messages" @onclick="() => pickerFor = null">
+                @if (TypingText() is string typingText)
+                {
+                    <div class="typing-indicator" role="status">@typingText</div>
+                }
+                @if (SeenText() is string seenText)
+                {
+                    <div class="seen-indicator">@seenText</div>
+                }
                 @{ Guid? newerSenderId = null; }
                 @foreach (var message in Enumerable.Reverse(messages))
                 {
                     var mine = message.SenderId == Auth.User?.Id;
                     var showAvatar = message.SenderId != newerSenderId;
                     newerSenderId = message.SenderId;
-                    <div class="message-row @(mine ? "mine" : "")">
+                    <div class="message-row @(mine ? "mine" : "") @(highlightId == message.Id ? "highlight" : "")" id="message-@message.Id">
                         @if (!mine)
                         {
                             @if (showAvatar)
@@ -98,6 +155,13 @@
                             }
                             else
                             {
+                                @if (message.ReplyTo is { } quoted)
+                                {
+                                    <button type="button" class="message-quote" title="Show the original message" @onclick="() => JumpToAsync(quoted.Id)">
+                                        <span class="message-quote-sender">@quoted.SenderUsername</span>
+                                        <span class="message-quote-text">@Summary(quoted.Text, quoted.IsDeleted, quoted.AttachmentCount, quoted.IsVoice)</span>
+                                    </button>
+                                }
                                 @foreach (var voice in message.Attachments.Where(a => a.IsAudio))
                                 {
                                     <div class="voice-message">
@@ -131,6 +195,10 @@
                                 @if (message.EditedAtUtc is not null && !message.IsDeleted)
                                 {
                                     <span> · edited</span>
+                                }
+                                @if (!message.IsDeleted && editingId != message.Id)
+                                {
+                                    <button class="btn btn-link message-action" @onclick="() => StartReply(message)">reply</button>
                                 }
                                 @if (mine && !message.IsDeleted && editingId != message.Id)
                                 {
@@ -205,6 +273,17 @@
                 </div>
             }
 
+            @if (replyingTo is not null)
+            {
+                <div class="replying-to mt-2">
+                    <div class="text-truncate">
+                        Replying to <strong>@(replyingTo.SenderId == Auth.User?.Id ? "yourself" : replyingTo.SenderUsername)</strong>:
+                        <span class="text-muted">@Summary(replyingTo.Text, replyingTo.IsDeleted, replyingTo.Attachments.Count, replyingTo.Attachments.Any(a => a.IsAudio))</span>
+                    </div>
+                    <button type="button" class="btn-close" aria-label="Cancel reply" @onclick="() => replyingTo = null"></button>
+                </div>
+            }
+
             <form class="d-flex gap-2 mt-2" @onsubmit="SendAsync">
                 @if (recording)
                 {
@@ -231,7 +310,8 @@
                             <path d="M10 8a2 2 0 1 1-4 0V3a2 2 0 1 1 4 0zM8 0a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V3a3 3 0 0 0-3-3" />
                         </svg>
                     </button>
-                    <input class="form-control" placeholder="Write a message…" maxlength="4000" @bind="draft" @bind:event="oninput" />
+                    <input class="form-control" placeholder="Write a message…" maxlength="4000" @ref="draftInput"
+                           @bind="draft" @bind:event="oninput" @bind:after="OnDraftChangedAsync" />
                     <button class="btn btn-primary" type="submit"
                             disabled="@(sending || (string.IsNullOrWhiteSpace(draft) && pendingImages.Count == 0))">
                         @(sending ? "Sending…" : "Send")
@@ -252,6 +332,9 @@
 
 @code {
     private const int PageSize = 50;
+    private const int MaxJumpPages = 20;
+    private static readonly TimeSpan TypingTimeout = TimeSpan.FromSeconds(4);
+    private static readonly TimeSpan TypingThrottle = TimeSpan.FromSeconds(2.5);
     private static readonly string[] ReactionChoices = ["👍", "❤️", "😂", "😮", "😢", "😡"];
 
     [Parameter] public Guid? ConversationId { get; set; }
@@ -283,12 +366,30 @@
     private DateTime recordingStartedAt;
     private Timer? recordingTimer;
 
+    private MessageDto? replyingTo;
+    private ElementReference draftInput;
+    private bool focusDraft;
+
+    private bool searchOpen;
+    private string searchQuery = "";
+    private List<MessageDto>? searchResults;
+    private Guid? highlightId;
+    private Guid? scrollToId;
+    private IJSObjectReference? chatModule;
+
+    private readonly Dictionary<Guid, (string Username, DateTime Until)> typingUsers = new();
+    private DateTime lastTypingSentAt = DateTime.MinValue;
+    private bool disposed;
+
     protected override async Task OnInitializedAsync()
     {
         Chat.MessageCreated += OnMessageCreated;
         Chat.MessageUpdated += OnMessageUpdated;
         Chat.ConversationsChanged += OnConversationsChanged;
         Chat.Reconnected += OnReconnected;
+        Chat.ConversationRead += OnConversationRead;
+        Chat.UserTyping += OnUserTyping;
+        Chat.PresenceChanged += OnPresenceChanged;
 
         await RunAsync(LoadConversationsAsync);
     }
@@ -299,6 +400,29 @@
         {
             focusImageViewer = false;
             await imageViewer.FocusAsync();
+        }
+        if (focusDraft && !recording)
+        {
+            focusDraft = false;
+            try
+            {
+                await draftInput.FocusAsync();
+            }
+            catch (InvalidOperationException)
+            {
+            }
+        }
+        if (scrollToId is Guid target)
+        {
+            scrollToId = null;
+            try
+            {
+                chatModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./chat.js");
+                await chatModule.InvokeVoidAsync("scrollToMessage", target);
+            }
+            catch (JSException)
+            {
+            }
         }
     }
 
@@ -336,6 +460,12 @@
         hasOlder = false;
         editingId = null;
         draft = "";
+        replyingTo = null;
+        searchOpen = false;
+        searchQuery = "";
+        searchResults = null;
+        highlightId = null;
+        typingUsers.Clear();
 
         if (ConversationId is Guid id)
         {
@@ -357,6 +487,7 @@
             if (current?.Id == message.ConversationId)
             {
                 Merge([message]);
+                typingUsers.Remove(message.SenderId);
                 if (message.SenderId != Auth.User?.Id)
                 {
                     await Api.MarkAsReadAsync(message.ConversationId);
@@ -377,6 +508,10 @@
             if (current?.Id == message.ConversationId)
             {
                 Merge([message]);
+                if (message.IsDeleted && replyingTo?.Id == message.Id)
+                {
+                    replyingTo = null;
+                }
             }
             await LoadConversationsAsync();
         }
@@ -409,6 +544,204 @@
     });
 
     private Task OnReconnected() => InvokeAsync(RefreshAsync);
+
+    private Task OnConversationRead(ConversationReadDto read) => InvokeAsync(() =>
+    {
+        if (current is null || current.Id != read.ConversationId)
+        {
+            return;
+        }
+        current = current with
+        {
+            ReadReceipts = current.ReadReceipts
+                .Select(receipt => receipt.UserId == read.UserId ? receipt with { LastReadAtUtc = read.LastReadAtUtc } : receipt)
+                .ToList()
+        };
+        StateHasChanged();
+    });
+
+    private Task OnUserTyping(TypingDto typing) => InvokeAsync(() =>
+    {
+        if (current?.Id != typing.ConversationId)
+        {
+            return;
+        }
+        typingUsers[typing.UserId] = (typing.Username, DateTime.UtcNow + TypingTimeout);
+        StateHasChanged();
+        _ = HideTypingLaterAsync();
+    });
+
+    private async Task HideTypingLaterAsync()
+    {
+        await Task.Delay(TypingTimeout + TimeSpan.FromMilliseconds(100));
+        if (disposed)
+        {
+            return;
+        }
+        await InvokeAsync(() =>
+        {
+            var expired = typingUsers.Where(entry => entry.Value.Until <= DateTime.UtcNow).Select(entry => entry.Key).ToList();
+            expired.ForEach(userId => typingUsers.Remove(userId));
+            if (expired.Count > 0)
+            {
+                StateHasChanged();
+            }
+        });
+    }
+
+    private Task OnPresenceChanged() => InvokeAsync(StateHasChanged);
+
+    private async Task OnDraftChangedAsync()
+    {
+        if (current is null || string.IsNullOrWhiteSpace(draft) || DateTime.UtcNow - lastTypingSentAt < TypingThrottle)
+        {
+            return;
+        }
+        lastTypingSentAt = DateTime.UtcNow;
+        await Chat.SendTypingAsync(current.Id);
+    }
+
+    private string? TypingText()
+    {
+        var names = typingUsers.Values.Where(entry => entry.Until > DateTime.UtcNow).Select(entry => entry.Username).ToList();
+        return names.Count switch
+        {
+            0 => null,
+            1 => $"{names[0]} is typing…",
+            2 => $"{names[0]} and {names[1]} are typing…",
+            _ => "Several people are typing…"
+        };
+    }
+
+    private string? SeenText()
+    {
+        if (current is null || messages.Count == 0)
+        {
+            return null;
+        }
+        var newest = messages[^1];
+        if (newest.SenderId != Auth.User?.Id || newest.IsDeleted)
+        {
+            return null;
+        }
+
+        var seenBy = current.ReadReceipts.Where(receipt => receipt.LastReadAtUtc >= newest.SentAtUtc).ToList();
+        if (seenBy.Count == 0)
+        {
+            return null;
+        }
+        if (current.Type == ConversationType.Direct)
+        {
+            return "Seen";
+        }
+        return seenBy.Count == current.ReadReceipts.Count
+            ? "Seen by everyone"
+            : $"Seen by {string.Join(", ", seenBy.Select(receipt => receipt.Username))}";
+    }
+
+    private bool IsOtherUserOnline(ConversationDto conversation) =>
+        conversation.Type == ConversationType.Direct && Chat.IsOnline(conversation.OtherUser?.Id);
+
+    private string? ActivityText(ConversationDto conversation)
+    {
+        if (conversation.Type != ConversationType.Direct || Chat.GetPresence(conversation.OtherUser?.Id) is not { } presence)
+        {
+            return null;
+        }
+        if (presence.IsOnline)
+        {
+            return "Active now";
+        }
+        if (presence.LastSeenAtUtc is not DateTime lastSeen)
+        {
+            return null;
+        }
+
+        var ago = DateTime.UtcNow - lastSeen;
+        return ago.TotalMinutes < 1 ? "Active just now"
+            : ago.TotalHours < 1 ? $"Active {(int)ago.TotalMinutes} min ago"
+            : ago.TotalDays < 1 ? $"Active {(int)ago.TotalHours} h ago"
+            : $"Active {(int)ago.TotalDays} d ago";
+    }
+
+    private void StartReply(MessageDto message)
+    {
+        replyingTo = message;
+        editingId = null;
+        pickerFor = null;
+        focusDraft = true;
+    }
+
+    private static string Summary(string? text, bool isDeleted, int attachmentCount, bool isVoice) =>
+        isDeleted ? "message deleted"
+        : !string.IsNullOrEmpty(text) ? text
+        : isVoice ? "🎤 Voice message"
+        : attachmentCount == 1 ? "📷 Photo"
+        : attachmentCount > 1 ? $"📷 {attachmentCount} photos"
+        : "";
+
+    private void ToggleSearch()
+    {
+        searchOpen = !searchOpen;
+        searchQuery = "";
+        searchResults = null;
+    }
+
+    private Task SearchAsync()
+    {
+        var query = searchQuery.Trim();
+        if (current is null || query.Length < 2)
+        {
+            return Task.CompletedTask;
+        }
+        var conversationId = current.Id;
+        return RunAsync(async () => searchResults = await Api.SearchMessagesAsync(conversationId, query));
+    }
+
+    private async Task JumpToAsync(Guid messageId)
+    {
+        if (current is null)
+        {
+            return;
+        }
+
+        var conversationId = current.Id;
+        await RunAsync(async () =>
+        {
+            var pages = 0;
+            while (!messages.Any(message => message.Id == messageId) && hasOlder && pages++ < MaxJumpPages && current?.Id == conversationId)
+            {
+                await LoadOlderPageAsync(conversationId);
+            }
+        });
+
+        if (!messages.Any(message => message.Id == messageId))
+        {
+            error ??= "That message is too far back to show.";
+            return;
+        }
+
+        highlightId = messageId;
+        scrollToId = messageId;
+        _ = ClearHighlightLaterAsync(messageId);
+    }
+
+    private async Task ClearHighlightLaterAsync(Guid messageId)
+    {
+        await Task.Delay(2500);
+        if (disposed)
+        {
+            return;
+        }
+        await InvokeAsync(() =>
+        {
+            if (highlightId == messageId)
+            {
+                highlightId = null;
+                StateHasChanged();
+            }
+        });
+    }
 
     private async Task RefreshAsync()
     {
@@ -477,16 +810,19 @@
         var conversationId = current.Id;
         var text = draft;
         var images = pendingImages.Select(image => image.Upload).ToList();
+        var replyToId = replyingTo?.Id;
         sending = true;
         try
         {
             await RunAsync(async () =>
             {
                 var sent = images.Count > 0
-                    ? await Api.SendImagesAsync(conversationId, text, images)
-                    : await Api.SendMessageAsync(conversationId, text);
+                    ? await Api.SendImagesAsync(conversationId, text, images, replyToId)
+                    : await Api.SendMessageAsync(conversationId, text, replyToId);
                 draft = "";
                 pendingImages = new();
+                replyingTo = null;
+                lastTypingSentAt = DateTime.MinValue;
                 Merge([sent]);
                 await LoadConversationsAsync();
             });
@@ -540,6 +876,7 @@
         recording = false;
         sending = true;
         var conversationId = current.Id;
+        var replyToId = replyingTo?.Id;
         try
         {
             var durationMs = await voiceModule.InvokeAsync<int>("stop");
@@ -550,7 +887,9 @@
 
             await RunAsync(async () =>
             {
-                var sent = await Api.SendVoiceAsync(conversationId, buffer.ToArray(), Math.Clamp(durationMs, 1, ApiClient.MaxVoiceDurationMs));
+                var sent = await Api.SendVoiceAsync(conversationId, buffer.ToArray(),
+                    Math.Clamp(durationMs, 1, ApiClient.MaxVoiceDurationMs), replyToId);
+                replyingTo = null;
                 Merge([sent]);
                 await LoadConversationsAsync();
             });
@@ -656,13 +995,14 @@
         }
 
         var conversationId = current.Id;
-        var oldestId = messages[0].Id;
-        return RunAsync(async () =>
-        {
-            var older = await Api.GetMessagesAsync(conversationId, before: oldestId, limit: PageSize);
-            Merge(older);
-            hasOlder = older.Count == PageSize;
-        });
+        return RunAsync(() => LoadOlderPageAsync(conversationId));
+    }
+
+    private async Task LoadOlderPageAsync(Guid conversationId)
+    {
+        var older = await Api.GetMessagesAsync(conversationId, before: messages[0].Id, limit: PageSize);
+        Merge(older);
+        hasOlder = older.Count == PageSize;
     }
 
     private void StartEdit(MessageDto message)
@@ -732,20 +1072,27 @@
         Chat.MessageUpdated -= OnMessageUpdated;
         Chat.ConversationsChanged -= OnConversationsChanged;
         Chat.Reconnected -= OnReconnected;
+        Chat.ConversationRead -= OnConversationRead;
+        Chat.UserTyping -= OnUserTyping;
+        Chat.PresenceChanged -= OnPresenceChanged;
+        disposed = true;
         StopRecordingTimer();
-        _ = ReleaseVoiceModuleAsync();
+        _ = ReleaseModulesAsync();
     }
 
-    private async Task ReleaseVoiceModuleAsync()
+    private async Task ReleaseModulesAsync()
     {
-        if (voiceModule is null)
-        {
-            return;
-        }
         try
         {
-            await voiceModule.InvokeVoidAsync("cancel");
-            await voiceModule.DisposeAsync();
+            if (voiceModule is not null)
+            {
+                await voiceModule.InvokeVoidAsync("cancel");
+                await voiceModule.DisposeAsync();
+            }
+            if (chatModule is not null)
+            {
+                await chatModule.DisposeAsync();
+            }
         }
         catch (JSDisconnectedException)
         {

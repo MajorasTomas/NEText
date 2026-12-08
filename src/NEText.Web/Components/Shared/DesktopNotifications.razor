@@ -1,0 +1,86 @@
+@implements IAsyncDisposable
+@inject ApiClient Api
+@inject AuthState Auth
+@inject ChatConnection Chat
+@inject NavigationManager Nav
+@inject IJSRuntime JS
+
+@code {
+    private IJSObjectReference? module;
+    private DotNetObjectReference<DesktopNotifications>? self;
+
+    protected override void OnInitialized()
+    {
+        Chat.MessageCreated += OnMessageCreated;
+    }
+
+    private Task OnMessageCreated(MessageDto message) => InvokeAsync(() => NotifyAsync(message));
+
+    private async Task NotifyAsync(MessageDto message)
+    {
+        if (message.SenderId == Auth.User?.Id)
+        {
+            return;
+        }
+
+        try
+        {
+            module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./notifications.js");
+            if (!await module.InvokeAsync<bool>("shouldShow", message.ConversationId))
+            {
+                return;
+            }
+
+            var title = message.SenderUsername;
+            try
+            {
+                var conversation = await Api.GetConversationAsync(message.ConversationId);
+                if (conversation.Type == ConversationType.Group)
+                {
+                    title = $"{message.SenderUsername} in {conversation.Title}";
+                }
+            }
+            catch (ApiException)
+            {
+            }
+
+            var icon = message.SenderAvatarUrl is null ? "icon-192.png" : Api.AbsoluteUrl(message.SenderAvatarUrl);
+            self ??= DotNetObjectReference.Create(this);
+            await module.InvokeVoidAsync("show", self, message.ConversationId, title, Describe(message), icon);
+        }
+        catch (JSException)
+        {
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+    }
+
+    [JSInvokable]
+    public void OpenConversation(Guid conversationId) => Nav.NavigateTo($"chats/{conversationId}");
+
+    private static string Describe(MessageDto message) => message switch
+    {
+        { Text: { Length: > 0 } text } => text,
+        _ when message.Attachments.Any(a => a.IsAudio) => "Sent a voice message",
+        { Attachments.Count: 1 } => "Sent a photo",
+        { Attachments.Count: > 1 } => $"Sent {message.Attachments.Count} photos",
+        _ => "New message"
+    };
+
+    public async ValueTask DisposeAsync()
+    {
+        Chat.MessageCreated -= OnMessageCreated;
+        self?.Dispose();
+        if (module is not null)
+        {
+            try
+            {
+                await module.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
+    }
+}

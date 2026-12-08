@@ -52,14 +52,25 @@ public class ApiClient
 
     public async Task UploadAvatarAsync(ImageUpload image)
     {
-        using var response = await SendRawAsync(HttpMethod.Put, "api/account/avatar", () =>
-        {
-            var part = new ByteArrayContent(image.Content);
-            part.Headers.ContentType = new MediaTypeHeaderValue(
-                string.IsNullOrEmpty(image.ContentType) ? "application/octet-stream" : image.ContentType);
-            return new MultipartFormDataContent { { part, "image", image.FileName } };
-        });
+        using var response = await SendRawAsync(HttpMethod.Put, "api/account/avatar", () => ImageForm(image));
         _auth.UpdateUser((await response.Content.ReadFromJsonAsync<CurrentUserDto>(Json))!);
+    }
+
+    public async Task<ConversationDto> UploadGroupAvatarAsync(Guid groupId, ImageUpload image)
+    {
+        using var response = await SendRawAsync(HttpMethod.Put, $"api/groups/{groupId}/avatar", () => ImageForm(image));
+        return (await response.Content.ReadFromJsonAsync<ConversationDto>(Json))!;
+    }
+
+    public Task<ConversationDto> RemoveGroupAvatarAsync(Guid groupId) =>
+        SendAsync<ConversationDto>(HttpMethod.Delete, $"api/groups/{groupId}/avatar");
+
+    private static MultipartFormDataContent ImageForm(ImageUpload image)
+    {
+        var part = new ByteArrayContent(image.Content);
+        part.Headers.ContentType = new MediaTypeHeaderValue(
+            string.IsNullOrEmpty(image.ContentType) ? "application/octet-stream" : image.ContentType);
+        return new MultipartFormDataContent { { part, "image", image.FileName } };
     }
 
     public async Task RemoveAvatarAsync()
@@ -126,10 +137,15 @@ public class ApiClient
         SendAsync<List<MessageDto>>(HttpMethod.Get,
             $"api/conversations/{conversationId}/messages?limit={limit}" + (before is null ? "" : $"&before={before}"));
 
-    public Task<MessageDto> SendMessageAsync(Guid conversationId, string text) =>
-        SendAsync<MessageDto>(HttpMethod.Post, $"api/conversations/{conversationId}/messages", new { text });
+    public Task<List<MessageDto>> SearchMessagesAsync(Guid conversationId, string query) =>
+        SendAsync<List<MessageDto>>(HttpMethod.Get,
+            $"api/conversations/{conversationId}/messages/search?q={Uri.EscapeDataString(query)}");
 
-    public async Task<MessageDto> SendImagesAsync(Guid conversationId, string? text, IReadOnlyList<ImageUpload> images)
+    public Task<MessageDto> SendMessageAsync(Guid conversationId, string text, Guid? replyToMessageId = null) =>
+        SendAsync<MessageDto>(HttpMethod.Post, $"api/conversations/{conversationId}/messages", new { text, replyToMessageId });
+
+    public async Task<MessageDto> SendImagesAsync(Guid conversationId, string? text, IReadOnlyList<ImageUpload> images,
+        Guid? replyToMessageId = null)
     {
         using var response = await SendRawAsync(HttpMethod.Post, $"api/conversations/{conversationId}/messages/images", () =>
         {
@@ -137,6 +153,10 @@ public class ApiClient
             if (!string.IsNullOrWhiteSpace(text))
             {
                 form.Add(new StringContent(text), "text");
+            }
+            if (replyToMessageId is Guid replyId)
+            {
+                form.Add(new StringContent(replyId.ToString()), "replyToMessageId");
             }
             foreach (var image in images)
             {
@@ -150,17 +170,22 @@ public class ApiClient
         return (await response.Content.ReadFromJsonAsync<MessageDto>(Json))!;
     }
 
-    public async Task<MessageDto> SendVoiceAsync(Guid conversationId, byte[] audio, int durationMs)
+    public async Task<MessageDto> SendVoiceAsync(Guid conversationId, byte[] audio, int durationMs, Guid? replyToMessageId = null)
     {
         using var response = await SendRawAsync(HttpMethod.Post, $"api/conversations/{conversationId}/messages/voice", () =>
         {
             var part = new ByteArrayContent(audio);
             part.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
-            return new MultipartFormDataContent
+            var form = new MultipartFormDataContent
             {
                 { part, "audio", "voice-message" },
                 { new StringContent(durationMs.ToString(CultureInfo.InvariantCulture)), "durationMs" }
             };
+            if (replyToMessageId is Guid replyId)
+            {
+                form.Add(new StringContent(replyId.ToString()), "replyToMessageId");
+            }
+            return form;
         });
         return (await response.Content.ReadFromJsonAsync<MessageDto>(Json))!;
     }

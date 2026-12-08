@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.SignalR;
 using Microsoft.EntityFrameworkCore;
 using NEText.Api.Data;
 using NEText.Api.Dtos;
+using NEText.Api.Entities;
 using NEText.Api.Hubs;
 
 namespace NEText.Api.Services;
@@ -34,6 +35,27 @@ public class ChatNotifier : IChatNotifier
 
     public Task FriendsChangedAsync(IEnumerable<Guid> userIds) =>
         _hub.Clients.Users(ToStrings(userIds)).FriendsChanged();
+
+    public Task ConversationReadAsync(ConversationReadDto read, IEnumerable<Guid> userIds) =>
+        _hub.Clients.Users(ToStrings(userIds)).ConversationRead(read);
+
+    public async Task<List<Guid>> GetContactIdsAsync(Guid userId)
+    {
+        var friendIds = _db.FriendRequests
+            .Where(r => r.Status == FriendRequestStatus.Accepted && (r.FromUserId == userId || r.ToUserId == userId))
+            .Select(r => r.FromUserId == userId ? r.ToUserId : r.FromUserId);
+
+        var chatPartnerIds = _db.ConversationParticipants
+            .Where(p => p.UserId != userId
+                        && _db.ConversationParticipants.Any(mine => mine.UserId == userId && mine.ConversationId == p.ConversationId))
+            .Select(p => p.UserId);
+
+        var blockedIds = _db.UserBlocks
+            .Where(b => b.BlockerId == userId || b.BlockedId == userId)
+            .Select(b => b.BlockerId == userId ? b.BlockedId : b.BlockerId);
+
+        return await friendIds.Union(chatPartnerIds).Except(blockedIds).ToListAsync();
+    }
 
     public Task<List<Guid>> GetParticipantIdsAsync(Guid conversationId) =>
         _db.ConversationParticipants

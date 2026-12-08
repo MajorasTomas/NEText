@@ -13,6 +13,4 @@ public interface IAccountService
     Task<CurrentUserDto> SetAvatarAsync(Guid myId, IFormFile image);
 
     Task<CurrentUserDto> RemoveAvatarAsync(Guid myId);
-
-    Task<Stream?> OpenAvatarAsync(Guid avatarId);
 }

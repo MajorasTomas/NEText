@@ -10,18 +10,18 @@ namespace NEText.Api.Controllers;
 [Route("api/avatars")]
 public class AvatarsController : ControllerBase
 {
-    private readonly IAccountService _account;
+    private readonly IAvatarService _avatars;
 
-    public AvatarsController(IAccountService account)
+    public AvatarsController(IAvatarService avatars)
     {
-        _account = account;
+        _avatars = avatars;
     }
 
     [HttpGet("{id:guid}")]
     public async Task<IActionResult> Get(Guid id)
     {
-        var content = await _account.OpenAvatarAsync(id)
-            ?? throw new NotFoundException("Profile picture not found.");
+        var content = await _avatars.OpenAsync(id)
+            ?? throw new NotFoundException("Picture not found.");
 
         Response.Headers.CacheControl = "public, max-age=31536000, immutable";
         Response.Headers.XContentTypeOptions = "nosniff";

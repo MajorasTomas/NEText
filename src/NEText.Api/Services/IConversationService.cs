@@ -15,9 +15,12 @@ public interface IConversationService
 
     Task<List<MessageDto>> GetMessagesAsync(Guid myId, Guid conversationId, MessageListQuery options);
 
-    Task<MessageDto> SendMessageAsync(Guid myId, Guid conversationId, string? text, IReadOnlyList<IFormFile>? images = null);
+    Task<List<MessageDto>> SearchMessagesAsync(Guid myId, Guid conversationId, string query, int limit);
 
-    Task<MessageDto> SendVoiceAsync(Guid myId, Guid conversationId, IFormFile audio, int? durationMs);
+    Task<MessageDto> SendMessageAsync(Guid myId, Guid conversationId, string? text, Guid? replyToMessageId = null,
+        IReadOnlyList<IFormFile>? images = null);
+
+    Task<MessageDto> SendVoiceAsync(Guid myId, Guid conversationId, IFormFile audio, int? durationMs, Guid? replyToMessageId = null);
 
     Task<MessageDto> SetReactionAsync(Guid myId, Guid messageId, string emoji);
 

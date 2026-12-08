@@ -56,7 +56,18 @@ public record MessageDto(
     public IReadOnlyList<AttachmentDto> Attachments { get; init; } = [];
 
     public IReadOnlyList<ReactionDto> Reactions { get; init; } = [];
+
+    public ReplyPreviewDto? ReplyTo { get; init; }
 }
+
+public record ReplyPreviewDto(
+    Guid Id,
+    Guid SenderId,
+    string SenderUsername,
+    string? Text,
+    bool IsDeleted,
+    int AttachmentCount,
+    bool IsVoice);
 
 public record ReactionDto(Guid UserId, string Username, string Emoji);
 
@@ -80,15 +91,27 @@ public record ConversationDto(
     Guid Id,
     ConversationType Type,
     string? Name,
+    string? AvatarUrl,
     UserDto? OtherUser,
     int MemberCount,
     MessageDto? LastMessage,
     int UnreadCount,
-    DateTime CreatedAtUtc)
+    DateTime CreatedAtUtc,
+    IReadOnlyList<ReadReceiptDto> ReadReceipts)
 {
     public string Title => Type == ConversationType.Group
         ? Name ?? "Group"
         : OtherUser?.Username ?? "Unknown user";
+
+    public string? ImageUrl => Type == ConversationType.Group ? AvatarUrl : OtherUser?.AvatarUrl;
 }
+
+public record ReadReceiptDto(Guid UserId, string Username, DateTime? LastReadAtUtc);
+
+public record ConversationReadDto(Guid ConversationId, Guid UserId, DateTime LastReadAtUtc);
+
+public record TypingDto(Guid ConversationId, Guid UserId, string Username);
+
+public record PresenceDto(Guid UserId, bool IsOnline, DateTime? LastSeenAtUtc);
 
 public record GroupMemberDto(UserDto User, ParticipantRole Role, string? Nickname, DateTime JoinedAtUtc);

@@ -17,6 +17,9 @@ public class Message
 
     public DateTime? DeletedAtUtc { get; set; }
 
+    public Guid? ReplyToMessageId { get; set; }
+    public Message? ReplyTo { get; set; }
+
     public List<Attachment> Attachments { get; set; } = new();
 
     public List<MessageReaction> Reactions { get; set; } = new();

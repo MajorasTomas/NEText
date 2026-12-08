@@ -11,16 +11,13 @@ namespace NEText.Api.Services;
 
 public class AccountService : IAccountService
 {
-    public const long MaxAvatarBytes = 10 * 1024 * 1024;
-
     private readonly AppDbContext _db;
     private readonly IPasswordHasher<User> _passwordHasher;
     private readonly ISessionService _sessions;
     private readonly IFriendService _friends;
     private readonly IGroupService _groups;
     private readonly IChatNotifier _notifier;
-    private readonly IFileStorage _storage;
-    private readonly ILogger<AccountService> _logger;
+    private readonly IAvatarService _avatars;
 
     public AccountService(
         AppDbContext db,
@@ -29,8 +26,7 @@ public class AccountService : IAccountService
         IFriendService friends,
         IGroupService groups,
         IChatNotifier notifier,
-        IFileStorage storage,
-        ILogger<AccountService> logger)
+        IAvatarService avatars)
     {
         _db = db;
         _passwordHasher = passwordHasher;
@@ -38,8 +34,7 @@ public class AccountService : IAccountService
         _friends = friends;
         _groups = groups;
         _notifier = notifier;
-        _storage = storage;
-        _logger = logger;
+        _avatars = avatars;
     }
 
     public async Task<CurrentUserDto> ChangeUsernameAsync(Guid myId, string username)
@@ -73,24 +68,9 @@ public class AccountService : IAccountService
     public async Task<CurrentUserDto> SetAvatarAsync(Guid myId, IFormFile image)
     {
         var user = await FindMeAsync(myId);
-
-        if (image.Length == 0)
-        {
-            throw new BadRequestException("Empty files can't be uploaded.");
-        }
-        if (image.Length > MaxAvatarBytes)
-        {
-            throw new BadRequestException($"The picture is larger than {MaxAvatarBytes / 1024 / 1024} MB.");
-        }
-
-        using var buffer = new MemoryStream();
-        await image.CopyToAsync(buffer);
-        var avatar = ImageProcessor.CreateAvatar(buffer.ToArray());
+        var newAvatarId = await _avatars.SaveAsync(image);
 
         var oldAvatarId = user.AvatarId;
-        var newAvatarId = Guid.NewGuid();
-        await _storage.SaveAsync(Avatars.StorageKey(newAvatarId), avatar);
-
         user.AvatarId = newAvatarId;
         try
         {
@@ -98,11 +78,11 @@ public class AccountService : IAccountService
         }
         catch
         {
-            DeleteAvatarFile(newAvatarId);
+            _avatars.Delete(newAvatarId);
             throw;
         }
 
-        DeleteAvatarFile(oldAvatarId);
+        _avatars.Delete(oldAvatarId);
         await NotifyProfileChangedAsync(myId);
         return ToDto(user);
     }
@@ -119,15 +99,9 @@ public class AccountService : IAccountService
         user.AvatarId = null;
         await _db.SaveChangesAsync();
 
-        DeleteAvatarFile(oldAvatarId);
+        _avatars.Delete(oldAvatarId);
         await NotifyProfileChangedAsync(myId);
         return ToDto(user);
-    }
-
-    public async Task<Stream?> OpenAvatarAsync(Guid avatarId)
-    {
-        var inUse = await _db.Users.AnyAsync(u => u.AvatarId == avatarId && u.DeletedAtUtc == null);
-        return inUse ? _storage.OpenRead(Avatars.StorageKey(avatarId)) : null;
     }
 
     public async Task<LoginResponse> ChangePasswordAsync(Guid myId, string currentPassword, string newPassword)
@@ -178,7 +152,7 @@ public class AccountService : IAccountService
         user.AvatarId = null;
         await _db.SaveChangesAsync();
 
-        DeleteAvatarFile(oldAvatarId);
+        _avatars.Delete(oldAvatarId);
 
         await _notifier.FriendsChangedAsync(friendIds);
         await _notifier.ConversationsChangedAsync(chatPartnerIds);
@@ -188,22 +162,6 @@ public class AccountService : IAccountService
     {
         await _notifier.FriendsChangedAsync(await _friends.GetFriendIdsAsync(myId));
         await _notifier.ConversationsChangedAsync([myId, .. await GetChatPartnerIdsAsync(myId)]);
-    }
-
-    private void DeleteAvatarFile(Guid? avatarId)
-    {
-        if (avatarId is not Guid id)
-        {
-            return;
-        }
-        try
-        {
-            _storage.Delete(Avatars.StorageKey(id));
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Could not delete avatar {AvatarId}", id);
-        }
     }
 
     private async Task<User> FindMeAsync(Guid myId)

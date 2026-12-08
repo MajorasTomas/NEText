@@ -12,5 +12,9 @@ public interface IChatNotifier
 
     Task FriendsChangedAsync(IEnumerable<Guid> userIds);
 
+    Task ConversationReadAsync(ConversationReadDto read, IEnumerable<Guid> userIds);
+
     Task<List<Guid>> GetParticipantIdsAsync(Guid conversationId);
+
+    Task<List<Guid>> GetContactIdsAsync(Guid userId);
 }

@@ -12,12 +12,20 @@ public record ConversationDto(
     Guid Id,
     ConversationType Type,
     string? Name,
+    string? AvatarUrl,
     UserDto? OtherUser,
     int MemberCount,
     MessageDto? LastMessage,
     int UnreadCount,
-    DateTime CreatedAtUtc
+    DateTime CreatedAtUtc,
+    IReadOnlyList<ReadReceiptDto> ReadReceipts
 );
+
+public record ReadReceiptDto(Guid UserId, string Username, DateTime? LastReadAtUtc);
+
+public record ConversationReadDto(Guid ConversationId, Guid UserId, DateTime LastReadAtUtc);
+
+public record TypingDto(Guid ConversationId, Guid UserId, string Username);
 
 public class MessageListQuery
 {
@@ -31,8 +39,18 @@ public class MessageListQuery
     public bool UnreadOnly { get; set; }
 }
 
+public class MessageSearchQuery
+{
+    [Required, MinLength(2), MaxLength(100)]
+    public string Q { get; set; } = "";
+
+    [Range(1, 100)]
+    public int Limit { get; set; } = 50;
+}
+
 public record SendMessageRequest(
-    [Required, MinLength(1), MaxLength(4000)] string Text
+    [Required, MinLength(1), MaxLength(4000)] string Text,
+    Guid? ReplyToMessageId = null
 );
 
 public record EditMessageRequest(
@@ -54,7 +72,19 @@ public record MessageDto(
     public IReadOnlyList<AttachmentDto> Attachments { get; init; } = [];
 
     public IReadOnlyList<ReactionDto> Reactions { get; init; } = [];
+
+    public ReplyPreviewDto? ReplyTo { get; init; }
 }
+
+public record ReplyPreviewDto(
+    Guid Id,
+    Guid SenderId,
+    string SenderUsername,
+    string? Text,
+    bool IsDeleted,
+    int AttachmentCount,
+    bool IsVoice
+);
 
 public record ReactionDto(Guid UserId, string Username, string Emoji);
 
@@ -81,6 +111,8 @@ public class SendImagesRequest
 
     [Required, MinLength(1, ErrorMessage = "Attach at least one image.")]
     public List<IFormFile> Images { get; set; } = new();
+
+    public Guid? ReplyToMessageId { get; set; }
 }
 
 public class SendVoiceRequest
@@ -90,4 +122,6 @@ public class SendVoiceRequest
 
     [Range(1, AttachmentService.MaxVoiceDurationMs, ErrorMessage = "A voice message can be at most 5 minutes long.")]
     public int? DurationMs { get; set; }
+
+    public Guid? ReplyToMessageId { get; set; }
 }

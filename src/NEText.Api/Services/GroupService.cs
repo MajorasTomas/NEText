@@ -17,19 +17,22 @@ public class GroupService : IGroupService
     private readonly IConversationService _conversations;
     private readonly IChatNotifier _notifier;
     private readonly IAttachmentService _attachments;
+    private readonly IAvatarService _avatars;
 
     public GroupService(
         AppDbContext db,
         IFriendService friends,
         IConversationService conversations,
         IChatNotifier notifier,
-        IAttachmentService attachments)
+        IAttachmentService attachments,
+        IAvatarService avatars)
     {
         _db = db;
         _friends = friends;
         _conversations = conversations;
         _notifier = notifier;
         _attachments = attachments;
+        _avatars = avatars;
     }
 
     private static readonly Expression<Func<ConversationParticipant, GroupMemberDto>> ToMemberDto = p => new GroupMemberDto(
@@ -177,10 +180,12 @@ public class GroupService : IGroupService
             .ToListAsync();
 
         List<string> files = [];
+        Guid? avatarId = null;
         if (others.Count == 0)
         {
             files = await _attachments.GetFileKeysForConversationAsync(groupId);
             var group = await _db.Conversations.SingleAsync(c => c.Id == groupId);
+            avatarId = group.AvatarId;
             _db.Conversations.Remove(group);
         }
         else if (me.Role == ParticipantRole.Admin && others.All(p => p.Role != ParticipantRole.Admin))
@@ -190,7 +195,44 @@ public class GroupService : IGroupService
 
         await _db.SaveChangesAsync();
         _attachments.DeleteFiles(files);
+        _avatars.Delete(avatarId);
         await _notifier.ConversationsChangedAsync(affected);
+    }
+
+    public async Task<ConversationDto> SetAvatarAsync(Guid myId, Guid groupId, IFormFile image)
+    {
+        var me = await RequireAdminAsync(myId, groupId);
+        var newAvatarId = await _avatars.SaveAsync(image);
+
+        var oldAvatarId = me.Conversation.AvatarId;
+        me.Conversation.AvatarId = newAvatarId;
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch
+        {
+            _avatars.Delete(newAvatarId);
+            throw;
+        }
+
+        _avatars.Delete(oldAvatarId);
+        await NotifyMembersAsync(groupId);
+        return await _conversations.GetAsync(myId, groupId);
+    }
+
+    public async Task<ConversationDto> RemoveAvatarAsync(Guid myId, Guid groupId)
+    {
+        var me = await RequireAdminAsync(myId, groupId);
+        var oldAvatarId = me.Conversation.AvatarId;
+        if (oldAvatarId is not null)
+        {
+            me.Conversation.AvatarId = null;
+            await _db.SaveChangesAsync();
+            _avatars.Delete(oldAvatarId);
+            await NotifyMembersAsync(groupId);
+        }
+        return await _conversations.GetAsync(myId, groupId);
     }
 
     public async Task<ConversationDto> RenameAsync(Guid myId, Guid groupId, string name)
@@ -245,10 +287,12 @@ public class GroupService : IGroupService
         var me = await RequireAdminAsync(myId, groupId);
         var affected = await _notifier.GetParticipantIdsAsync(groupId);
         var files = await _attachments.GetFileKeysForConversationAsync(groupId);
+        var avatarId = me.Conversation.AvatarId;
 
         _db.Conversations.Remove(me.Conversation);
         await _db.SaveChangesAsync();
         _attachments.DeleteFiles(files);
+        _avatars.Delete(avatarId);
         await _notifier.ConversationsChangedAsync(affected);
     }
 

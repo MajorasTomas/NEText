@@ -8,6 +8,8 @@ public class Conversation
 
     public string? Name { get; set; }
 
+    public Guid? AvatarId { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime? LastMessageAtUtc { get; set; }

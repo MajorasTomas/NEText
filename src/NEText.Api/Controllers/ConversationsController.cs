@@ -51,10 +51,16 @@ public class ConversationsController : ControllerBase
         return Ok(await _conversations.GetMessagesAsync(User.GetUserId(), id, query));
     }
 
+    [HttpGet("{id:guid}/messages/search")]
+    public async Task<ActionResult<List<MessageDto>>> SearchMessages(Guid id, [FromQuery] MessageSearchQuery query)
+    {
+        return Ok(await _conversations.SearchMessagesAsync(User.GetUserId(), id, query.Q, query.Limit));
+    }
+
     [HttpPost("{id:guid}/messages")]
     public async Task<ActionResult<MessageDto>> SendMessage(Guid id, [FromBody] SendMessageRequest request)
     {
-        var message = await _conversations.SendMessageAsync(User.GetUserId(), id, request.Text);
+        var message = await _conversations.SendMessageAsync(User.GetUserId(), id, request.Text, request.ReplyToMessageId);
         return StatusCode(StatusCodes.Status201Created, message);
     }
 
@@ -64,7 +70,7 @@ public class ConversationsController : ControllerBase
     [RequestFormLimits(MultipartBodyLengthLimit = MaxImageRequestBytes)]
     public async Task<ActionResult<MessageDto>> SendImages(Guid id, [FromForm] SendImagesRequest request)
     {
-        var message = await _conversations.SendMessageAsync(User.GetUserId(), id, request.Text, request.Images);
+        var message = await _conversations.SendMessageAsync(User.GetUserId(), id, request.Text, request.ReplyToMessageId, request.Images);
         return StatusCode(StatusCodes.Status201Created, message);
     }
 
@@ -73,7 +79,7 @@ public class ConversationsController : ControllerBase
     [RequestFormLimits(MultipartBodyLengthLimit = MaxVoiceRequestBytes)]
     public async Task<ActionResult<MessageDto>> SendVoice(Guid id, [FromForm] SendVoiceRequest request)
     {
-        var message = await _conversations.SendVoiceAsync(User.GetUserId(), id, request.Audio!, request.DurationMs);
+        var message = await _conversations.SendVoiceAsync(User.GetUserId(), id, request.Audio!, request.DurationMs, request.ReplyToMessageId);
         return StatusCode(StatusCodes.Status201Created, message);
     }
 

@@ -34,7 +34,19 @@ public class ConversationService : IConversationService
         m.DeletedAtUtc == null ? m.Text : null,
         m.SentAtUtc,
         m.EditedAtUtc,
-        m.DeletedAtUtc != null);
+        m.DeletedAtUtc != null)
+    {
+        ReplyTo = m.DeletedAtUtc == null && m.ReplyTo != null
+            ? new ReplyPreviewDto(
+                m.ReplyTo.Id,
+                m.ReplyTo.SenderId,
+                m.ReplyTo.Sender.Username,
+                m.ReplyTo.DeletedAtUtc == null ? m.ReplyTo.Text : null,
+                m.ReplyTo.DeletedAtUtc != null,
+                m.ReplyTo.Attachments.Count,
+                m.ReplyTo.Attachments.Any(a => a.ContentType.StartsWith("audio/")))
+            : null
+    };
 
     public async Task<(ConversationDto Conversation, bool Created)> StartAsync(Guid myId, Guid otherUserId)
     {
@@ -99,9 +111,13 @@ public class ConversationService : IConversationService
     public async Task MarkAsReadAsync(Guid myId, Guid conversationId)
     {
         var me = await FindMyParticipationAsync(myId, conversationId);
-        me.LastReadAtUtc = DateTime.UtcNow;
+        var now = DateTime.UtcNow;
+        me.LastReadAtUtc = now;
         await _db.SaveChangesAsync();
         await _notifier.ConversationsChangedAsync([myId]);
+
+        var others = (await _notifier.GetParticipantIdsAsync(conversationId)).Where(id => id != myId);
+        await _notifier.ConversationReadAsync(new ConversationReadDto(conversationId, myId, now), others);
     }
 
     public async Task<List<MessageDto>> GetMessagesAsync(Guid myId, Guid conversationId, MessageListQuery options)
@@ -143,16 +159,39 @@ public class ConversationService : IConversationService
         return await CompleteAsync(messages);
     }
 
-    public Task<MessageDto> SendMessageAsync(Guid myId, Guid conversationId, string? text, IReadOnlyList<IFormFile>? images = null)
+    public async Task<List<MessageDto>> SearchMessagesAsync(Guid myId, Guid conversationId, string query, int limit)
+    {
+        await FindMyParticipationAsync(myId, conversationId);
+
+        var trimmed = query.Trim();
+        if (trimmed.Length < 2)
+        {
+            throw new BadRequestException("Search for at least 2 characters.");
+        }
+
+        var pattern = "%" + trimmed.Replace("\\", "\\\\").Replace("%", "\\%").Replace("_", "\\_") + "%";
+        var messages = await _db.Messages
+            .Where(m => m.ConversationId == conversationId
+                        && m.DeletedAtUtc == null
+                        && EF.Functions.ILike(m.Text, pattern, "\\"))
+            .OrderByDescending(m => m.SentAtUtc)
+            .Take(limit)
+            .Select(ToMessageDto)
+            .ToListAsync();
+        return await CompleteAsync(messages);
+    }
+
+    public Task<MessageDto> SendMessageAsync(Guid myId, Guid conversationId, string? text, Guid? replyToMessageId = null,
+        IReadOnlyList<IFormFile>? images = null)
     {
         images ??= [];
-        return SendAsync(myId, conversationId, text, images.Count > 0,
+        return SendAsync(myId, conversationId, text, images.Count > 0, replyToMessageId,
             messageId => _attachments.StoreImagesAsync(messageId, images));
     }
 
-    public Task<MessageDto> SendVoiceAsync(Guid myId, Guid conversationId, IFormFile audio, int? durationMs)
+    public Task<MessageDto> SendVoiceAsync(Guid myId, Guid conversationId, IFormFile audio, int? durationMs, Guid? replyToMessageId = null)
     {
-        return SendAsync(myId, conversationId, null, true,
+        return SendAsync(myId, conversationId, null, true, replyToMessageId,
             async messageId => [await _attachments.StoreVoiceAsync(messageId, audio, durationMs)]);
     }
 
@@ -207,7 +246,7 @@ public class ConversationService : IConversationService
     }
 
     private async Task<MessageDto> SendAsync(Guid myId, Guid conversationId, string? text, bool textIsOptional,
-        Func<Guid, Task<List<Attachment>>> storeFiles)
+        Guid? replyToMessageId, Func<Guid, Task<List<Attachment>>> storeFiles)
     {
         var me = await FindMyParticipationAsync(myId, conversationId);
         var trimmed = textIsOptional ? (text ?? "").Trim() : RequireText(text ?? "");
@@ -226,6 +265,19 @@ public class ConversationService : IConversationService
             }
         }
 
+        if (replyToMessageId is Guid replyId)
+        {
+            var original = await _db.Messages
+                               .Where(m => m.Id == replyId && m.ConversationId == conversationId)
+                               .Select(m => new { m.DeletedAtUtc })
+                               .FirstOrDefaultAsync()
+                           ?? throw new BadRequestException("You can only reply to a message in this conversation.");
+            if (original.DeletedAtUtc is not null)
+            {
+                throw new BadRequestException("You can't reply to a deleted message.");
+            }
+        }
+
         var now = DateTime.UtcNow;
         var message = new Message
         {
@@ -233,7 +285,8 @@ public class ConversationService : IConversationService
             ConversationId = conversationId,
             SenderId = myId,
             Text = trimmed,
-            SentAtUtc = now
+            SentAtUtc = now,
+            ReplyToMessageId = replyToMessageId
         };
         _db.Messages.Add(message);
         message.Attachments.AddRange(await storeFiles(message.Id));
@@ -321,6 +374,7 @@ public class ConversationService : IConversationService
                 p.ConversationId,
                 p.Conversation.Type,
                 p.Conversation.Name,
+                Avatars.UrlFor(p.Conversation.AvatarId),
                 p.Conversation.Type == ConversationType.Direct
                     ? p.Conversation.Participants
                         .Where(other => other.UserId != myId)
@@ -337,7 +391,12 @@ public class ConversationService : IConversationService
                     m.SenderId != myId
                     && m.DeletedAtUtc == null
                     && (p.LastReadAtUtc == null || m.SentAtUtc > p.LastReadAtUtc)),
-                p.Conversation.CreatedAtUtc));
+                p.Conversation.CreatedAtUtc,
+                p.Conversation.Participants
+                    .Where(other => other.UserId != myId)
+                    .OrderBy(other => other.User.Username)
+                    .Select(other => new ReadReceiptDto(other.UserId, other.User.Username, other.LastReadAtUtc))
+                    .ToList()));
     }
 
     private async Task<ConversationParticipant> FindMyParticipationAsync(Guid myId, Guid conversationId)

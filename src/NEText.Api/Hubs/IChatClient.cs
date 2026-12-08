@@ -11,4 +11,10 @@ public interface IChatClient
     Task ConversationsChanged();
 
     Task FriendsChanged();
+
+    Task ConversationRead(ConversationReadDto read);
+
+    Task UserTyping(TypingDto typing);
+
+    Task PresenceChanged(PresenceDto presence);
 }

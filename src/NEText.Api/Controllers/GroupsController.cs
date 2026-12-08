@@ -32,6 +32,20 @@ public class GroupsController : ControllerBase
         return Ok(await _groups.RenameAsync(User.GetUserId(), id, request.Name));
     }
 
+    [HttpPut("{id:guid}/avatar")]
+    [RequestSizeLimit(MaxAvatarRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxAvatarRequestBytes)]
+    public async Task<ActionResult<ConversationDto>> UploadAvatar(Guid id, [FromForm] UploadAvatarRequest request)
+    {
+        return Ok(await _groups.SetAvatarAsync(User.GetUserId(), id, request.Image!));
+    }
+
+    [HttpDelete("{id:guid}/avatar")]
+    public async Task<ActionResult<ConversationDto>> RemoveAvatar(Guid id)
+    {
+        return Ok(await _groups.RemoveAvatarAsync(User.GetUserId(), id));
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {
@@ -77,4 +91,6 @@ public class GroupsController : ControllerBase
         await _groups.LeaveAsync(User.GetUserId(), id);
         return NoContent();
     }
+
+    private const long MaxAvatarRequestBytes = AvatarService.MaxBytes + 1024 * 1024;
 }

@@ -1,13 +1,15 @@
 @inject ApiClient Api
 
-@if (!string.IsNullOrEmpty(ImageUrl) && ImageUrl != failedUrl)
+@if (Online)
 {
-    <img class="avatar avatar-photo" src="@Api.AbsoluteUrl(ImageUrl)" alt="" width="@Size" height="@Size" aria-hidden="true"
-         @onerror="() => failedUrl = ImageUrl" />
+    <span class="avatar-wrap">
+        @Picture
+        <span class="online-dot" title="Online" style="width:@(DotSize)px;height:@(DotSize)px"></span>
+    </span>
 }
 else
 {
-    <span class="avatar" style="width:@(Size)px;height:@(Size)px;font-size:@(Size * 2 / 5)px;background-color:@Color" data-initial="@Initial" aria-hidden="true"></span>
+    @Picture
 }
 
 @code {
@@ -21,8 +23,23 @@ else
     [Parameter] public bool Group { get; set; }
     [Parameter] public int Size { get; set; } = 40;
     [Parameter] public string? ImageUrl { get; set; }
+    [Parameter] public bool Online { get; set; }
 
     private string? failedUrl;
+
+    private int DotSize => Math.Max(8, Size / 4);
+
+    private RenderFragment Picture => @<text>
+        @if (!string.IsNullOrEmpty(ImageUrl) && ImageUrl != failedUrl)
+        {
+            <img class="avatar avatar-photo" src="@Api.AbsoluteUrl(ImageUrl)" alt="" width="@Size" height="@Size" aria-hidden="true"
+                 @onerror="() => failedUrl = ImageUrl" />
+        }
+        else
+        {
+            <span class="avatar" style="width:@(Size)px;height:@(Size)px;font-size:@(Size * 2 / 5)px;background-color:@Color" data-initial="@Initial" aria-hidden="true"></span>
+        }
+    </text>;
 
     private string Initial => Group ? "#" : string.IsNullOrWhiteSpace(Name) ? "?" : Name.Trim()[..1].ToUpperInvariant();
 

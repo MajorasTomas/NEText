@@ -15,6 +15,10 @@ public interface IGroupService
 
     Task LeaveAsync(Guid myId, Guid groupId);
 
+    Task<ConversationDto> SetAvatarAsync(Guid myId, Guid groupId, IFormFile image);
+
+    Task<ConversationDto> RemoveAvatarAsync(Guid myId, Guid groupId);
+
     Task<ConversationDto> RenameAsync(Guid myId, Guid groupId, string name);
 
     Task<GroupMemberDto> ChangeRoleAsync(Guid myId, Guid groupId, Guid userId, ParticipantRole role);

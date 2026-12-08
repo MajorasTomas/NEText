@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Text.Json.Serialization;
 using Microsoft.AspNetCore.SignalR.Client;
 using NEText.Web.Models;
@@ -11,6 +12,7 @@ public class ChatConnection : IAsyncDisposable
     private readonly Uri _hubUrl;
     private readonly SemaphoreSlim _lock = new(1, 1);
     private HubConnection? _connection;
+    private ConcurrentDictionary<Guid, PresenceDto> _presence = new();
 
     public ChatConnection(AuthState auth, SessionManager sessions, IConfiguration configuration)
     {
@@ -24,10 +26,32 @@ public class ChatConnection : IAsyncDisposable
     public event Func<MessageDto, Task>? MessageUpdated;
     public event Func<Task>? ConversationsChanged;
     public event Func<Task>? FriendsChanged;
+    public event Func<ConversationReadDto, Task>? ConversationRead;
+    public event Func<TypingDto, Task>? UserTyping;
+    public event Func<Task>? PresenceChanged;
     public event Func<Task>? Reconnected;
     public event Action? StatusChanged;
 
     public bool IsLive => _connection?.State == HubConnectionState.Connected;
+
+    public PresenceDto? GetPresence(Guid? userId) =>
+        userId is Guid id && _presence.TryGetValue(id, out var presence) ? presence : null;
+
+    public bool IsOnline(Guid? userId) => GetPresence(userId)?.IsOnline == true;
+
+    public async Task SendTypingAsync(Guid conversationId)
+    {
+        if (_connection is { State: HubConnectionState.Connected } connection)
+        {
+            try
+            {
+                await connection.SendAsync("Typing", conversationId);
+            }
+            catch (Exception)
+            {
+            }
+        }
+    }
 
     public async Task StartAsync()
     {
@@ -47,17 +71,33 @@ public class ChatConnection : IAsyncDisposable
 
             connection.On<MessageDto>("MessageCreated", message => RaiseAsync(MessageCreated, message));
             connection.On<MessageDto>("MessageUpdated", message => RaiseAsync(MessageUpdated, message));
-            connection.On("ConversationsChanged", () => RaiseAsync(ConversationsChanged));
-            connection.On("FriendsChanged", () => RaiseAsync(FriendsChanged));
+            connection.On("ConversationsChanged", async () =>
+            {
+                await RaiseAsync(ConversationsChanged);
+                _ = RefreshPresenceAsync();
+            });
+            connection.On("FriendsChanged", async () =>
+            {
+                await RaiseAsync(FriendsChanged);
+                _ = RefreshPresenceAsync();
+            });
+            connection.On<ConversationReadDto>("ConversationRead", read => RaiseAsync(ConversationRead, read));
+            connection.On<TypingDto>("UserTyping", typing => RaiseAsync(UserTyping, typing));
+            connection.On<PresenceDto>("PresenceChanged", async presence =>
+            {
+                _presence[presence.UserId] = presence;
+                await RaiseAsync(PresenceChanged);
+            });
 
             connection.Reconnecting += _ =>
             {
                 StatusChanged?.Invoke();
                 return Task.CompletedTask;
             };
-            connection.Reconnected += async _ =>
+            connection.Reconnected += async connectionId =>
             {
                 StatusChanged?.Invoke();
+                _ = RefreshPresenceAsync();
                 await RaiseAsync(Reconnected);
             };
             connection.Closed += _ =>
@@ -77,6 +117,7 @@ public class ChatConnection : IAsyncDisposable
                 await connection.DisposeAsync();
             }
             StatusChanged?.Invoke();
+            await RefreshPresenceAsync();
         }
         finally
         {
@@ -96,11 +137,29 @@ public class ChatConnection : IAsyncDisposable
 
             await _connection.DisposeAsync();
             _connection = null;
+            _presence = new();
             StatusChanged?.Invoke();
         }
         finally
         {
             _lock.Release();
+        }
+    }
+
+    private async Task RefreshPresenceAsync()
+    {
+        if (_connection is not { State: HubConnectionState.Connected } connection)
+        {
+            return;
+        }
+        try
+        {
+            var snapshot = await connection.InvokeAsync<List<PresenceDto>>("GetPresence");
+            _presence = new ConcurrentDictionary<Guid, PresenceDto>(snapshot.ToDictionary(p => p.UserId));
+            await RaiseAsync(PresenceChanged);
+        }
+        catch (Exception)
+        {
         }
     }
 

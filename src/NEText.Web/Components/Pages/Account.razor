@@ -2,6 +2,8 @@
 @using System.Globalization
 @inject ApiClient Api
 @inject AuthState Auth
+@inject IJSRuntime JS
+@implements IAsyncDisposable
 
 <PageTitle>Account</PageTitle>
 
@@ -31,6 +33,21 @@
         </div>
         <ErrorAlert Message="@avatarError" />
     }
+
+    <section class="card card-body mb-4">
+        <h5>Desktop notifications</h5>
+        <div class="d-flex align-items-center gap-3">
+            <span id="notification-status" class="flex-grow-1">@NotificationText</span>
+            @if (notificationStatus == "on")
+            {
+                <button type="button" class="btn btn-outline-secondary" @onclick="DisableNotificationsAsync">Turn off</button>
+            }
+            else if (notificationStatus == "off")
+            {
+                <button type="button" class="btn btn-primary" @onclick="EnableNotificationsAsync">Turn on</button>
+            }
+        </div>
+    </section>
 
     <section class="card card-body mb-4">
         <h5>Username</h5>
@@ -104,9 +121,61 @@
     private bool avatarBusy;
     private string? avatarError;
 
+    private IJSObjectReference? notifications;
+    private string? notificationStatus;
+
+    private string NotificationText => notificationStatus switch
+    {
+        "on" => "On. You get a pop-up for new messages when NEText is in the background or you're in another chat.",
+        "off" => "Off. Turn them on to get a pop-up when a new message arrives while NEText is in the background.",
+        "blocked" => "Blocked by your browser. Allow notifications for this site in the browser settings, then reload the page.",
+        "unsupported" => "This browser doesn't support desktop notifications.",
+        _ => "Checking…"
+    };
+
     protected override void OnInitialized()
     {
         username = Auth.User?.Username ?? "";
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (firstRender)
+        {
+            notifications = await JS.InvokeAsync<IJSObjectReference>("import", "./notifications.js");
+            notificationStatus = await notifications.InvokeAsync<string>("status");
+            StateHasChanged();
+        }
+    }
+
+    private async Task EnableNotificationsAsync()
+    {
+        if (notifications is not null)
+        {
+            notificationStatus = await notifications.InvokeAsync<string>("enable");
+        }
+    }
+
+    private async Task DisableNotificationsAsync()
+    {
+        if (notifications is not null)
+        {
+            notificationStatus = await notifications.InvokeAsync<string>("disable");
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (notifications is not null)
+        {
+            try
+            {
+                await notifications.DisposeAsync();
+            }
+            catch (JSDisconnectedException)
+            {
+            }
+        }
     }
 
     private async Task OnAvatarSelectedAsync(InputFileChangeEventArgs e)
