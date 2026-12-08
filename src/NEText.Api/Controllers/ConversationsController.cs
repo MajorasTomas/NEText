@@ -68,5 +68,16 @@ public class ConversationsController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, message);
     }
 
+    [HttpPost("{id:guid}/messages/voice")]
+    [RequestSizeLimit(MaxVoiceRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxVoiceRequestBytes)]
+    public async Task<ActionResult<MessageDto>> SendVoice(Guid id, [FromForm] SendVoiceRequest request)
+    {
+        var message = await _conversations.SendVoiceAsync(User.GetUserId(), id, request.Audio!, request.DurationMs);
+        return StatusCode(StatusCodes.Status201Created, message);
+    }
+
+    private const long MaxVoiceRequestBytes = AttachmentService.MaxVoiceBytes + 1024 * 1024;
+
     private const long MaxImageRequestBytes = AttachmentService.MaxImagesPerMessage * AttachmentService.MaxImageBytes + 1024 * 1024;
 }

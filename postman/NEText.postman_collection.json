@@ -62,6 +62,10 @@
     {
       "key": "avatarUrl",
       "value": ""
+    },
+    {
+      "key": "voiceUrl",
+      "value": ""
     }
   ],
   "item": [
@@ -720,6 +724,52 @@
           }
         },
         {
+          "name": "Send voice message",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('messageId', pm.response.json().id);",
+                  "  pm.collectionVariables.set('voiceUrl', pm.response.json().attachments[0].url);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "audio",
+                  "type": "file",
+                  "src": []
+                },
+                {
+                  "key": "durationMs",
+                  "value": "4000",
+                  "type": "text"
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/conversations/{{conversationId}}/messages/voice"
+          }
+        },
+        {
+          "name": "Get voice message",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}{{voiceUrl}}"
+          }
+        },
+        {
           "name": "Get messages",
           "request": {
             "method": "GET",
@@ -821,6 +871,35 @@
                 }
               ]
             }
+          }
+        },
+        {
+          "name": "React to message",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"emoji\": \"❤️\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "url": "{{baseUrl}}/api/messages/{{messageId}}/reaction"
+          }
+        },
+        {
+          "name": "Remove reaction",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/messages/{{messageId}}/reaction"
           }
         },
         {

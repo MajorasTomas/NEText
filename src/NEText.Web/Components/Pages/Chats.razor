@@ -5,6 +5,7 @@
 @inject AuthState Auth
 @inject NavigationManager Nav
 @inject ChatConnection Chat
+@inject IJSRuntime JS
 
 <PageTitle>@(current?.Title ?? "Chats")</PageTitle>
 
@@ -62,7 +63,7 @@
                 }
             </div>
 
-            <div class="messages">
+            <div class="messages" @onclick="() => pickerFor = null">
                 @{ Guid? newerSenderId = null; }
                 @foreach (var message in Enumerable.Reverse(messages))
                 {
@@ -97,10 +98,20 @@
                             }
                             else
                             {
-                                @if (message.Attachments.Count > 0)
+                                @foreach (var voice in message.Attachments.Where(a => a.IsAudio))
+                                {
+                                    <div class="voice-message">
+                                        <audio controls preload="metadata" src="@Api.AbsoluteUrl(voice.Url)"></audio>
+                                        @if (voice.DurationMs is int durationMs)
+                                        {
+                                            <span class="voice-duration">@FormatDuration(TimeSpan.FromMilliseconds(durationMs))</span>
+                                        }
+                                    </div>
+                                }
+                                @if (message.Attachments.Any(a => !a.IsAudio))
                                 {
                                     <div class="message-images">
-                                        @foreach (var image in message.Attachments)
+                                        @foreach (var image in message.Attachments.Where(a => !a.IsAudio))
                                         {
                                             <button type="button" class="image-thumb" title="@image.FileName" @onclick="() => OpenImage(image)">
                                                 <img src="@Api.AbsoluteUrl(image.ThumbnailUrl)" alt="@image.FileName" loading="lazy"
@@ -123,11 +134,50 @@
                                 }
                                 @if (mine && !message.IsDeleted && editingId != message.Id)
                                 {
-                                    <button class="btn btn-link message-action" @onclick="() => StartEdit(message)">edit</button>
+                                    @if (!message.Attachments.Any(a => a.IsAudio))
+                                    {
+                                        <button class="btn btn-link message-action" @onclick="() => StartEdit(message)">edit</button>
+                                    }
                                     <button class="btn btn-link message-action text-danger" @onclick="() => DeleteAsync(message)">delete</button>
                                 }
                             </div>
+
+                            @if (message.Reactions.Count > 0)
+                            {
+                                <div class="message-reactions">
+                                    @foreach (var reaction in message.Reactions.GroupBy(r => r.Emoji))
+                                    {
+                                        <button type="button" class="reaction-chip @(reaction.Any(r => r.UserId == Auth.User?.Id) ? "mine" : "")"
+                                                title="@string.Join(", ", reaction.Select(r => r.Username))"
+                                                @onclick="() => ToggleReactionAsync(message, reaction.Key)">
+                                            @reaction.Key <span class="reaction-count">@reaction.Count()</span>
+                                        </button>
+                                    }
+                                </div>
+                            }
                         </div>
+
+                        @if (!message.IsDeleted)
+                        {
+                            <div class="reaction-anchor @(pickerFor == message.Id ? "open" : "")" @onclick:stopPropagation>
+                                <button type="button" class="react-button" title="React" aria-label="React"
+                                        @onclick="() => pickerFor = pickerFor == message.Id ? null : message.Id">
+                                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                        <path d="M8 15A7 7 0 1 1 8 1a7 7 0 0 1 0 14m0 1A8 8 0 1 0 8 0a8 8 0 0 0 0 16" />
+                                        <path d="M4.285 9.567a.5.5 0 0 1 .683.183A3.5 3.5 0 0 0 8 11.5a3.5 3.5 0 0 0 3.032-1.75.5.5 0 1 1 .866.5A4.5 4.5 0 0 1 8 12.5a4.5 4.5 0 0 1-3.898-2.25.5.5 0 0 1 .183-.683M7 6.5C7 7.328 6.552 8 6 8s-1-.672-1-1.5S5.448 5 6 5s1 .672 1 1.5m4 0c0 .828-.448 1.5-1 1.5s-1-.672-1-1.5S9.448 5 10 5s1 .672 1 1.5" />
+                                    </svg>
+                                </button>
+                                @if (pickerFor == message.Id)
+                                {
+                                    <div class="reaction-picker">
+                                        @foreach (var emoji in ReactionChoices)
+                                        {
+                                            <button type="button" title="React with @emoji" @onclick="() => ToggleReactionAsync(message, emoji)">@emoji</button>
+                                        }
+                                    </div>
+                                }
+                            </div>
+                        }
                     </div>
                 }
 
@@ -156,18 +206,37 @@
             }
 
             <form class="d-flex gap-2 mt-2" @onsubmit="SendAsync">
-                <InputFile @key="fileInputKey" id="image-input" class="d-none" multiple
-                           accept="image/jpeg,image/png,image/gif,image/webp" OnChange="OnImagesSelectedAsync" />
-                <label for="image-input" class="btn btn-outline-secondary @(sending ? "disabled" : "")" title="Attach images" aria-label="Attach images">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
-                        <path d="M4.5 3a2.5 2.5 0 0 1 5 0v9a1.5 1.5 0 0 1-3 0V5a.5.5 0 0 1 1 0v7a.5.5 0 0 0 1 0V3a1.5 1.5 0 1 0-3 0v9a2.5 2.5 0 0 0 5 0V5a.5.5 0 0 1 1 0v7a3.5 3.5 0 1 1-7 0z" />
-                    </svg>
-                </label>
-                <input class="form-control" placeholder="Write a message…" maxlength="4000" @bind="draft" @bind:event="oninput" />
-                <button class="btn btn-primary" type="submit"
-                        disabled="@(sending || (string.IsNullOrWhiteSpace(draft) && pendingImages.Count == 0))">
-                    @(sending ? "Sending…" : "Send")
-                </button>
+                @if (recording)
+                {
+                    <button type="button" class="btn btn-outline-secondary" @onclick="CancelRecordingAsync">Cancel</button>
+                    <div class="form-control recording-indicator" role="status">
+                        <span class="recording-dot"></span>
+                        Recording @FormatDuration(DateTime.UtcNow - recordingStartedAt)
+                    </div>
+                    <button type="button" class="btn btn-primary" @onclick="SendRecordingAsync">Send</button>
+                }
+                else
+                {
+                    <InputFile @key="fileInputKey" id="image-input" class="d-none" multiple
+                               accept="image/jpeg,image/png,image/gif,image/webp" OnChange="OnImagesSelectedAsync" />
+                    <label for="image-input" class="btn btn-outline-secondary @(sending ? "disabled" : "")" title="Attach images" aria-label="Attach images">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M4.5 3a2.5 2.5 0 0 1 5 0v9a1.5 1.5 0 0 1-3 0V5a.5.5 0 0 1 1 0v7a.5.5 0 0 0 1 0V3a1.5 1.5 0 1 0-3 0v9a2.5 2.5 0 0 0 5 0V5a.5.5 0 0 1 1 0v7a3.5 3.5 0 1 1-7 0z" />
+                        </svg>
+                    </label>
+                    <button type="button" class="btn btn-outline-secondary" title="Record a voice message" aria-label="Record a voice message"
+                            disabled="@sending" @onclick="StartRecordingAsync">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M3.5 6.5A.5.5 0 0 1 4 7v1a4 4 0 0 0 8 0V7a.5.5 0 0 1 1 0v1a5 5 0 0 1-4.5 4.975V15h3a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1h3v-2.025A5 5 0 0 1 3 8V7a.5.5 0 0 1 .5-.5" />
+                            <path d="M10 8a2 2 0 1 1-4 0V3a2 2 0 1 1 4 0zM8 0a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V3a3 3 0 0 0-3-3" />
+                        </svg>
+                    </button>
+                    <input class="form-control" placeholder="Write a message…" maxlength="4000" @bind="draft" @bind:event="oninput" />
+                    <button class="btn btn-primary" type="submit"
+                            disabled="@(sending || (string.IsNullOrWhiteSpace(draft) && pendingImages.Count == 0))">
+                        @(sending ? "Sending…" : "Send")
+                    </button>
+                }
             </form>
         }
     </section>
@@ -183,6 +252,7 @@
 
 @code {
     private const int PageSize = 50;
+    private static readonly string[] ReactionChoices = ["👍", "❤️", "😂", "😮", "😢", "😡"];
 
     [Parameter] public Guid? ConversationId { get; set; }
 
@@ -205,6 +275,13 @@
     private AttachmentDto? openImage;
     private ElementReference imageViewer;
     private bool focusImageViewer;
+
+    private Guid? pickerFor;
+
+    private IJSObjectReference? voiceModule;
+    private bool recording;
+    private DateTime recordingStartedAt;
+    private Timer? recordingTimer;
 
     protected override async Task OnInitializedAsync()
     {
@@ -249,6 +326,11 @@
         }
 
         openedConversationId = ConversationId;
+        if (recording)
+        {
+            await CancelRecordingAsync();
+        }
+        pickerFor = null;
         current = null;
         messages = new();
         hasOlder = false;
@@ -415,6 +497,107 @@
         }
     }
 
+    private async Task StartRecordingAsync()
+    {
+        error = null;
+        try
+        {
+            voiceModule ??= await JS.InvokeAsync<IJSObjectReference>("import", "./voice.js");
+            await voiceModule.InvokeVoidAsync("start");
+        }
+        catch (JSException)
+        {
+            error = "Couldn't use the microphone. Allow microphone access in your browser and try again.";
+            return;
+        }
+
+        recording = true;
+        recordingStartedAt = DateTime.UtcNow;
+        recordingTimer = new Timer(_ => InvokeAsync(OnRecordingTickAsync), null, 500, 500);
+    }
+
+    private async Task OnRecordingTickAsync()
+    {
+        if (!recording)
+        {
+            return;
+        }
+        if (DateTime.UtcNow - recordingStartedAt >= TimeSpan.FromMilliseconds(ApiClient.MaxVoiceDurationMs))
+        {
+            await SendRecordingAsync();
+        }
+        StateHasChanged();
+    }
+
+    private async Task SendRecordingAsync()
+    {
+        if (!recording || current is null || voiceModule is null)
+        {
+            return;
+        }
+
+        StopRecordingTimer();
+        recording = false;
+        sending = true;
+        var conversationId = current.Id;
+        try
+        {
+            var durationMs = await voiceModule.InvokeAsync<int>("stop");
+            await using var recordingStream = await voiceModule.InvokeAsync<IJSStreamReference>("takeRecording");
+            await using var stream = await recordingStream.OpenReadStreamAsync(ApiClient.MaxVoiceBytes);
+            using var buffer = new MemoryStream();
+            await stream.CopyToAsync(buffer);
+
+            await RunAsync(async () =>
+            {
+                var sent = await Api.SendVoiceAsync(conversationId, buffer.ToArray(), Math.Clamp(durationMs, 1, ApiClient.MaxVoiceDurationMs));
+                Merge([sent]);
+                await LoadConversationsAsync();
+            });
+        }
+        catch (Exception ex) when (ex is JSException or ArgumentOutOfRangeException or InvalidOperationException)
+        {
+            error = "The recording couldn't be sent. It may be too long; voice messages can be up to 5 minutes.";
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+
+    private async Task CancelRecordingAsync()
+    {
+        StopRecordingTimer();
+        recording = false;
+        try
+        {
+            if (voiceModule is not null)
+            {
+                await voiceModule.InvokeVoidAsync("cancel");
+            }
+        }
+        catch (JSException)
+        {
+        }
+    }
+
+    private void StopRecordingTimer()
+    {
+        recordingTimer?.Dispose();
+        recordingTimer = null;
+    }
+
+    private static string FormatDuration(TimeSpan duration) => $"{(int)duration.TotalMinutes}:{duration.Seconds:00}";
+
+    private Task ToggleReactionAsync(MessageDto message, string emoji) => RunAsync(async () =>
+    {
+        pickerFor = null;
+        var myReaction = message.Reactions.FirstOrDefault(r => r.UserId == Auth.User?.Id);
+        Merge([myReaction?.Emoji == emoji
+            ? await Api.RemoveReactionAsync(message.Id)
+            : await Api.SetReactionAsync(message.Id, emoji)]);
+    });
+
     private async Task OnImagesSelectedAsync(InputFileChangeEventArgs e)
     {
         error = null;
@@ -506,7 +689,7 @@
     private Task DeleteAsync(MessageDto message) => RunAsync(async () =>
     {
         await Api.DeleteMessageAsync(message.Id);
-        Merge([message with { IsDeleted = true, Text = null, Attachments = [] }]);
+        Merge([message with { IsDeleted = true, Text = null, Attachments = [], Reactions = [] }]);
         await LoadConversationsAsync();
     });
 
@@ -524,6 +707,7 @@
     {
         null => "No messages yet",
         { IsDeleted: true } => "message deleted",
+        { Text: null or "" } last when last.Attachments.Any(a => a.IsAudio) => $"{last.SenderUsername}: 🎤 Voice message",
         { Text: null or "", Attachments.Count: 1 } last => $"{last.SenderUsername}: 📷 Photo",
         { Text: null or "", Attachments.Count: > 1 } last => $"{last.SenderUsername}: 📷 {last.Attachments.Count} photos",
         var last => $"{last.SenderUsername}: {last.Text}"
@@ -548,6 +732,27 @@
         Chat.MessageUpdated -= OnMessageUpdated;
         Chat.ConversationsChanged -= OnConversationsChanged;
         Chat.Reconnected -= OnReconnected;
+        StopRecordingTimer();
+        _ = ReleaseVoiceModuleAsync();
+    }
+
+    private async Task ReleaseVoiceModuleAsync()
+    {
+        if (voiceModule is null)
+        {
+            return;
+        }
+        try
+        {
+            await voiceModule.InvokeVoidAsync("cancel");
+            await voiceModule.DisposeAsync();
+        }
+        catch (JSDisconnectedException)
+        {
+        }
+        catch (JSException)
+        {
+        }
     }
 
     private record PendingImage(ImageUpload Upload, string PreviewUrl);

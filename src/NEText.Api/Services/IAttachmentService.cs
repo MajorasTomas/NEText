@@ -7,6 +7,8 @@ public interface IAttachmentService
 {
     Task<List<Attachment>> StoreImagesAsync(Guid messageId, IReadOnlyList<IFormFile> images);
 
+    Task<Attachment> StoreVoiceAsync(Guid messageId, IFormFile audio, int? durationMs);
+
     Task<List<MessageDto>> IncludeAttachmentsAsync(List<MessageDto> messages);
 
     Task<List<string>> GetFileKeysForMessageAsync(Guid messageId);

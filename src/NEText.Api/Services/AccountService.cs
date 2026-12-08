@@ -166,6 +166,7 @@ public class AccountService : IAccountService
 
         await _db.FriendRequests.Where(r => r.FromUserId == myId || r.ToUserId == myId).ExecuteDeleteAsync();
         await _db.UserBlocks.Where(b => b.BlockerId == myId || b.BlockedId == myId).ExecuteDeleteAsync();
+        await _db.MessageReactions.Where(r => r.UserId == myId).ExecuteDeleteAsync();
         await _sessions.RevokeAllAsync(myId);
 
         user.Username = $"deleted-user-{user.Id.ToString("N")[^12..]}";

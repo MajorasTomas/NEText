@@ -10,6 +10,8 @@ namespace NEText.Api.Services;
 
 public class ConversationService : IConversationService
 {
+    public static readonly IReadOnlyList<string> Reactions = ["👍", "❤️", "😂", "😮", "😢", "😡"];
+
     private readonly AppDbContext _db;
     private readonly IFriendService _friends;
     private readonly IChatNotifier _notifier;
@@ -138,14 +140,77 @@ public class ConversationService : IConversationService
             .Take(options.Limit)
             .Select(ToMessageDto)
             .ToListAsync();
-        return await _attachments.IncludeAttachmentsAsync(messages);
+        return await CompleteAsync(messages);
     }
 
-    public async Task<MessageDto> SendMessageAsync(Guid myId, Guid conversationId, string? text, IReadOnlyList<IFormFile>? images = null)
+    public Task<MessageDto> SendMessageAsync(Guid myId, Guid conversationId, string? text, IReadOnlyList<IFormFile>? images = null)
+    {
+        images ??= [];
+        return SendAsync(myId, conversationId, text, images.Count > 0,
+            messageId => _attachments.StoreImagesAsync(messageId, images));
+    }
+
+    public Task<MessageDto> SendVoiceAsync(Guid myId, Guid conversationId, IFormFile audio, int? durationMs)
+    {
+        return SendAsync(myId, conversationId, null, true,
+            async messageId => [await _attachments.StoreVoiceAsync(messageId, audio, durationMs)]);
+    }
+
+    public async Task<MessageDto> SetReactionAsync(Guid myId, Guid messageId, string emoji)
+    {
+        if (!Reactions.Contains(emoji))
+        {
+            throw new BadRequestException($"Reaction must be one of: {string.Join(" ", Reactions)}");
+        }
+
+        var message = await FindMessageAsync(myId, messageId);
+        if (message.DeletedAtUtc is not null)
+        {
+            throw new ConflictException("This message was deleted.");
+        }
+
+        var reaction = await _db.MessageReactions.FirstOrDefaultAsync(r => r.MessageId == messageId && r.UserId == myId);
+        if (reaction?.Emoji == emoji)
+        {
+            return await GetMessageDtoAsync(messageId);
+        }
+        if (reaction is null)
+        {
+            _db.MessageReactions.Add(new MessageReaction { MessageId = messageId, UserId = myId, Emoji = emoji, CreatedAtUtc = DateTime.UtcNow });
+        }
+        else
+        {
+            reaction.Emoji = emoji;
+            reaction.CreatedAtUtc = DateTime.UtcNow;
+        }
+        await _db.SaveChangesAsync();
+
+        var updated = await GetMessageDtoAsync(messageId);
+        await _notifier.MessageUpdatedAsync(updated);
+        return updated;
+    }
+
+    public async Task<MessageDto> RemoveReactionAsync(Guid myId, Guid messageId)
+    {
+        await FindMessageAsync(myId, messageId);
+
+        var removed = await _db.MessageReactions
+            .Where(r => r.MessageId == messageId && r.UserId == myId)
+            .ExecuteDeleteAsync();
+
+        var updated = await GetMessageDtoAsync(messageId);
+        if (removed > 0)
+        {
+            await _notifier.MessageUpdatedAsync(updated);
+        }
+        return updated;
+    }
+
+    private async Task<MessageDto> SendAsync(Guid myId, Guid conversationId, string? text, bool textIsOptional,
+        Func<Guid, Task<List<Attachment>>> storeFiles)
     {
         var me = await FindMyParticipationAsync(myId, conversationId);
-        images ??= [];
-        var trimmed = images.Count > 0 ? (text ?? "").Trim() : RequireText(text ?? "");
+        var trimmed = textIsOptional ? (text ?? "").Trim() : RequireText(text ?? "");
         var conversation = await _db.Conversations.SingleAsync(c => c.Id == conversationId);
 
         if (conversation.Type == ConversationType.Direct)
@@ -171,7 +236,7 @@ public class ConversationService : IConversationService
             SentAtUtc = now
         };
         _db.Messages.Add(message);
-        message.Attachments.AddRange(await _attachments.StoreImagesAsync(message.Id, images));
+        message.Attachments.AddRange(await storeFiles(message.Id));
 
         conversation.LastMessageAtUtc = now;
         me.LastReadAtUtc = now;
@@ -228,6 +293,7 @@ public class ConversationService : IConversationService
 
         var files = await _attachments.GetFileKeysForMessageAsync(message.Id);
         await _db.Attachments.Where(a => a.MessageId == message.Id).ExecuteDeleteAsync();
+        await _db.MessageReactions.Where(r => r.MessageId == message.Id).ExecuteDeleteAsync();
 
         message.Text = string.Empty;
         message.DeletedAtUtc = DateTime.UtcNow;
@@ -291,7 +357,33 @@ public class ConversationService : IConversationService
     private async Task<MessageDto> GetMessageDtoAsync(Guid messageId)
     {
         var message = await _db.Messages.Where(m => m.Id == messageId).Select(ToMessageDto).SingleAsync();
-        return (await _attachments.IncludeAttachmentsAsync([message]))[0];
+        return (await CompleteAsync([message]))[0];
+    }
+
+    private async Task<List<MessageDto>> CompleteAsync(List<MessageDto> messages)
+    {
+        messages = await _attachments.IncludeAttachmentsAsync(messages);
+
+        var ids = messages.Where(m => !m.IsDeleted).Select(m => m.Id).ToList();
+        if (ids.Count == 0)
+        {
+            return messages;
+        }
+
+        var reactions = await _db.MessageReactions
+            .Where(r => ids.Contains(r.MessageId))
+            .OrderBy(r => r.CreatedAtUtc)
+            .Select(r => new { r.MessageId, Reaction = new ReactionDto(r.UserId, r.User.Username, r.Emoji) })
+            .ToListAsync();
+        if (reactions.Count == 0)
+        {
+            return messages;
+        }
+
+        var byMessage = reactions.ToLookup(r => r.MessageId, r => r.Reaction);
+        return messages
+            .Select(m => byMessage.Contains(m.Id) ? m with { Reactions = byMessage[m.Id].ToList() } : m)
+            .ToList();
     }
 
     private async Task<List<ConversationDto>> WithAttachmentsAsync(List<ConversationDto> conversations)

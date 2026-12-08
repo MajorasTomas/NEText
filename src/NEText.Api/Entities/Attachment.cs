@@ -21,5 +21,7 @@ public class Attachment
 
     public string ThumbnailKey { get; set; } = string.Empty;
 
+    public int? DurationMs { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 }

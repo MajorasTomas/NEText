@@ -11,6 +11,8 @@ public class AttachmentService : IAttachmentService
 {
     public const int MaxImagesPerMessage = 5;
     public const long MaxImageBytes = 10 * 1024 * 1024;
+    public const long MaxVoiceBytes = 5 * 1024 * 1024;
+    public const int MaxVoiceDurationMs = 5 * 60 * 1000;
 
     private readonly AppDbContext _db;
     private readonly IFileStorage _storage;
@@ -92,6 +94,41 @@ public class AttachmentService : IAttachmentService
         return attachments;
     }
 
+    public async Task<Attachment> StoreVoiceAsync(Guid messageId, IFormFile audio, int? durationMs)
+    {
+        if (audio.Length == 0)
+        {
+            throw new BadRequestException("The recording is empty.");
+        }
+        if (audio.Length > MaxVoiceBytes)
+        {
+            throw new BadRequestException($"A voice message can be at most {MaxVoiceBytes / 1024 / 1024} MB.");
+        }
+
+        using var buffer = new MemoryStream();
+        await audio.CopyToAsync(buffer);
+        var bytes = buffer.ToArray();
+        var (contentType, extension) = AudioFormat.Detect(bytes)
+            ?? throw new BadRequestException("Only WebM, Ogg, MP4/M4A, MP3 and WAV recordings are supported.");
+
+        var id = Guid.CreateVersion7();
+        var key = $"{id:N}{extension}";
+        await _storage.SaveAsync(key, bytes);
+
+        return new Attachment
+        {
+            Id = id,
+            MessageId = messageId,
+            FileName = $"voice-message{extension}",
+            ContentType = contentType,
+            SizeBytes = bytes.LongLength,
+            StorageKey = key,
+            ThumbnailKey = key,
+            DurationMs = durationMs,
+            CreatedAtUtc = DateTime.UtcNow
+        };
+    }
+
     public async Task<List<MessageDto>> IncludeAttachmentsAsync(List<MessageDto> messages)
     {
         var ids = messages.Where(m => !m.IsDeleted).Select(m => m.Id).ToList();
@@ -161,7 +198,8 @@ public class AttachmentService : IAttachmentService
         a.Width,
         a.Height,
         _signer.CreateUrl(a.Id, AttachmentUrlSigner.Full),
-        _signer.CreateUrl(a.Id, AttachmentUrlSigner.Thumbnail));
+        _signer.CreateUrl(a.Id, AttachmentUrlSigner.Thumbnail),
+        a.DurationMs);
 
     private static List<string> KeysOf(IEnumerable<Attachment> attachments) =>
         attachments.SelectMany(a => new[] { a.StorageKey, a.ThumbnailKey }).Distinct().ToList();

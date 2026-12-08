@@ -54,7 +54,11 @@ public record MessageDto(
     bool IsDeleted)
 {
     public IReadOnlyList<AttachmentDto> Attachments { get; init; } = [];
+
+    public IReadOnlyList<ReactionDto> Reactions { get; init; } = [];
 }
+
+public record ReactionDto(Guid UserId, string Username, string Emoji);
 
 public record ImageUpload(string FileName, string ContentType, byte[] Content);
 
@@ -66,7 +70,11 @@ public record AttachmentDto(
     int Width,
     int Height,
     string Url,
-    string ThumbnailUrl);
+    string ThumbnailUrl,
+    int? DurationMs)
+{
+    public bool IsAudio => ContentType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase);
+}
 
 public record ConversationDto(
     Guid Id,

@@ -17,6 +17,7 @@ public class AppDbContext : DbContext
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
+    public DbSet<MessageReaction> MessageReactions => Set<MessageReaction>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -123,6 +124,25 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(attachment => attachment.MessageId);
+        });
+
+        modelBuilder.Entity<MessageReaction>(entity =>
+        {
+            entity.HasKey(reaction => new { reaction.MessageId, reaction.UserId });
+
+            entity.Property(reaction => reaction.Emoji).HasMaxLength(16);
+
+            entity.HasOne(reaction => reaction.Message)
+                .WithMany(message => message.Reactions)
+                .HasForeignKey(reaction => reaction.MessageId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(reaction => reaction.User)
+                .WithMany()
+                .HasForeignKey(reaction => reaction.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(reaction => reaction.UserId);
         });
 
         modelBuilder.Entity<RefreshToken>(entity =>

@@ -1,5 +1,6 @@
 using System.ComponentModel.DataAnnotations;
 using NEText.Api.Entities;
+using NEText.Api.Services;
 
 namespace NEText.Api.Dtos;
 
@@ -51,7 +52,15 @@ public record MessageDto(
 )
 {
     public IReadOnlyList<AttachmentDto> Attachments { get; init; } = [];
+
+    public IReadOnlyList<ReactionDto> Reactions { get; init; } = [];
 }
+
+public record ReactionDto(Guid UserId, string Username, string Emoji);
+
+public record SetReactionRequest(
+    [Required] string Emoji
+);
 
 public record AttachmentDto(
     Guid Id,
@@ -61,7 +70,8 @@ public record AttachmentDto(
     int Width,
     int Height,
     string Url,
-    string ThumbnailUrl
+    string ThumbnailUrl,
+    int? DurationMs
 );
 
 public class SendImagesRequest
@@ -71,4 +81,13 @@ public class SendImagesRequest
 
     [Required, MinLength(1, ErrorMessage = "Attach at least one image.")]
     public List<IFormFile> Images { get; set; } = new();
+}
+
+public class SendVoiceRequest
+{
+    [Required(ErrorMessage = "Attach a recording.")]
+    public IFormFile? Audio { get; set; }
+
+    [Range(1, AttachmentService.MaxVoiceDurationMs, ErrorMessage = "A voice message can be at most 5 minutes long.")]
+    public int? DurationMs { get; set; }
 }

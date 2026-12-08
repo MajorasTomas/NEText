@@ -24,6 +24,18 @@ public class MessagesController : ControllerBase
         return Ok(await _conversations.EditMessageAsync(User.GetUserId(), id, request.Text));
     }
 
+    [HttpPut("{id:guid}/reaction")]
+    public async Task<ActionResult<MessageDto>> React(Guid id, [FromBody] SetReactionRequest request)
+    {
+        return Ok(await _conversations.SetReactionAsync(User.GetUserId(), id, request.Emoji));
+    }
+
+    [HttpDelete("{id:guid}/reaction")]
+    public async Task<ActionResult<MessageDto>> RemoveReaction(Guid id)
+    {
+        return Ok(await _conversations.RemoveReactionAsync(User.GetUserId(), id));
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Net.Http.Headers;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -9,6 +10,8 @@ public class ApiClient
 {
     public const long MaxImageBytes = 10 * 1024 * 1024;
     public const int MaxImagesPerMessage = 5;
+    public const long MaxVoiceBytes = 5 * 1024 * 1024;
+    public const int MaxVoiceDurationMs = 5 * 60 * 1000;
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -146,6 +149,27 @@ public class ApiClient
         });
         return (await response.Content.ReadFromJsonAsync<MessageDto>(Json))!;
     }
+
+    public async Task<MessageDto> SendVoiceAsync(Guid conversationId, byte[] audio, int durationMs)
+    {
+        using var response = await SendRawAsync(HttpMethod.Post, $"api/conversations/{conversationId}/messages/voice", () =>
+        {
+            var part = new ByteArrayContent(audio);
+            part.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+            return new MultipartFormDataContent
+            {
+                { part, "audio", "voice-message" },
+                { new StringContent(durationMs.ToString(CultureInfo.InvariantCulture)), "durationMs" }
+            };
+        });
+        return (await response.Content.ReadFromJsonAsync<MessageDto>(Json))!;
+    }
+
+    public Task<MessageDto> SetReactionAsync(Guid messageId, string emoji) =>
+        SendAsync<MessageDto>(HttpMethod.Put, $"api/messages/{messageId}/reaction", new { emoji });
+
+    public Task<MessageDto> RemoveReactionAsync(Guid messageId) =>
+        SendAsync<MessageDto>(HttpMethod.Delete, $"api/messages/{messageId}/reaction");
 
     public string AbsoluteUrl(string apiPath) => new Uri(_http.BaseAddress!, apiPath).ToString();
 

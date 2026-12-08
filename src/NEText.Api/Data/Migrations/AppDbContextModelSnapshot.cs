@@ -36,6 +36,9 @@ namespace NEText.Api.Data.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<int?>("DurationMs")
+                        .HasColumnType("integer");
+
                     b.Property<string>("FileName")
                         .IsRequired()
                         .HasMaxLength(255)
@@ -192,6 +195,29 @@ namespace NEText.Api.Data.Migrations
                     b.HasIndex("ConversationId", "SentAtUtc");
 
                     b.ToTable("Messages");
+                });
+
+            modelBuilder.Entity("NEText.Api.Entities.MessageReaction", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Emoji")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)");
+
+                    b.HasKey("MessageId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("MessageReactions");
                 });
 
             modelBuilder.Entity("NEText.Api.Entities.RefreshToken", b =>
@@ -359,6 +385,25 @@ namespace NEText.Api.Data.Migrations
                     b.Navigation("Sender");
                 });
 
+            modelBuilder.Entity("NEText.Api.Entities.MessageReaction", b =>
+                {
+                    b.HasOne("NEText.Api.Entities.Message", "Message")
+                        .WithMany("Reactions")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NEText.Api.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("NEText.Api.Entities.RefreshToken", b =>
                 {
                     b.HasOne("NEText.Api.Entities.User", "User")
@@ -399,6 +444,8 @@ namespace NEText.Api.Data.Migrations
             modelBuilder.Entity("NEText.Api.Entities.Message", b =>
                 {
                     b.Navigation("Attachments");
+
+                    b.Navigation("Reactions");
                 });
 #pragma warning restore 612, 618
         }

@@ -42,6 +42,6 @@ public class AttachmentsController : ControllerBase
         Response.Headers.CacheControl = $"private, max-age={(int)_signer.TimeLeft(expires).TotalSeconds}";
         Response.Headers.XContentTypeOptions = "nosniff";
         Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("inline") { FileNameStar = file.FileName }.ToString();
-        return File(file.Content, file.ContentType);
+        return File(file.Content, file.ContentType, enableRangeProcessing: true);
     }
 }

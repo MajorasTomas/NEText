@@ -17,6 +17,12 @@ public interface IConversationService
 
     Task<MessageDto> SendMessageAsync(Guid myId, Guid conversationId, string? text, IReadOnlyList<IFormFile>? images = null);
 
+    Task<MessageDto> SendVoiceAsync(Guid myId, Guid conversationId, IFormFile audio, int? durationMs);
+
+    Task<MessageDto> SetReactionAsync(Guid myId, Guid messageId, string emoji);
+
+    Task<MessageDto> RemoveReactionAsync(Guid myId, Guid messageId);
+
     Task<MessageDto> EditMessageAsync(Guid myId, Guid messageId, string text);
 
     Task DeleteMessageAsync(Guid myId, Guid messageId);
