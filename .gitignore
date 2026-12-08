@@ -65,3 +65,6 @@ postman/environments/
 postman/flows/
 postman/mocks/
 postman/specs/
+
+# Uploaded files (local storage)
+src/NEText.Api/uploads/

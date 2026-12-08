@@ -14,6 +14,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
 {
     private readonly PostgreSqlContainer _database = new PostgreSqlBuilder("postgres:18").Build();
 
+    public string StoragePath { get; } = Path.Combine(Path.GetTempPath(), $"netext-tests-{Guid.NewGuid():N}");
+
     public async ValueTask InitializeAsync()
     {
         await _database.StartAsync();
@@ -28,6 +30,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("ConnectionStrings:Default", _database.GetConnectionString());
         builder.UseSetting("Jwt:Key", "integration-tests-signing-key-0123456789abcdef");
         builder.UseSetting("Logging:LogLevel:Microsoft", "Warning");
+        builder.UseSetting("Storage:Path", StoragePath);
     }
 
     public T WithDatabase<T>(Func<AppDbContext, T> query)
@@ -40,5 +43,9 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     {
         await base.DisposeAsync();
         await _database.DisposeAsync();
+        if (Directory.Exists(StoragePath))
+        {
+            Directory.Delete(StoragePath, recursive: true);
+        }
     }
 }

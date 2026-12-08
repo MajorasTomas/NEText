@@ -36,6 +36,14 @@ Every access token carries the user's security stamp. Changing the password or d
 
 Deleting an account keeps the user row with an anonymous `deleted-user-...` name, so other people's chat history stays readable. Friendships, requests, blocks and group memberships are removed; the email and username become free to register again.
 
+## Images
+
+`POST /api/conversations/{id}/messages/images` takes `multipart/form-data` with 1-5 files in `images` (JPEG, PNG, GIF or WebP, max 10 MB each) and an optional `text`. The API checks the real file content, applies the photo's rotation, removes metadata such as GPS location by re-encoding, scales images down to at most 2048 px and makes a 480 px thumbnail. Files are saved in `src/NEText.Api/uploads/` (configurable with `Storage:Path`; not committed).
+
+Each message returns its `attachments` with a `url` and `thumbnailUrl`. These are signed links (`?expires=...&sig=...`) that work without a login token, so `<img>` tags can use them; they expire after 1-2 hours and every message load returns fresh ones. Deleting a message or a group deletes its files.
+
+In Postman, run Send images, pick a file for the `images` key, then Get image shows the stored picture.
+
 ## Real-time updates (SignalR)
 
 Logged-in clients connect to the hub at `/hubs/chat` (token as `?access_token=...`, since WebSockets can't send an `Authorization` header). After every change the API pushes an event to everyone involved:

@@ -15,13 +15,20 @@ public class GroupService : IGroupService
     private readonly IFriendService _friends;
     private readonly IConversationService _conversations;
     private readonly IChatNotifier _notifier;
+    private readonly IAttachmentService _attachments;
 
-    public GroupService(AppDbContext db, IFriendService friends, IConversationService conversations, IChatNotifier notifier)
+    public GroupService(
+        AppDbContext db,
+        IFriendService friends,
+        IConversationService conversations,
+        IChatNotifier notifier,
+        IAttachmentService attachments)
     {
         _db = db;
         _friends = friends;
         _conversations = conversations;
         _notifier = notifier;
+        _attachments = attachments;
     }
 
     private static readonly Expression<Func<ConversationParticipant, GroupMemberDto>> ToMemberDto = p => new GroupMemberDto(
@@ -168,8 +175,10 @@ public class GroupService : IGroupService
             .ThenBy(p => p.UserId)
             .ToListAsync();
 
+        List<string> files = [];
         if (others.Count == 0)
         {
+            files = await _attachments.GetFileKeysForConversationAsync(groupId);
             var group = await _db.Conversations.SingleAsync(c => c.Id == groupId);
             _db.Conversations.Remove(group);
         }
@@ -179,6 +188,7 @@ public class GroupService : IGroupService
         }
 
         await _db.SaveChangesAsync();
+        _attachments.DeleteFiles(files);
         await _notifier.ConversationsChangedAsync(affected);
     }
 
@@ -233,9 +243,11 @@ public class GroupService : IGroupService
     {
         var me = await RequireAdminAsync(myId, groupId);
         var affected = await _notifier.GetParticipantIdsAsync(groupId);
+        var files = await _attachments.GetFileKeysForConversationAsync(groupId);
 
         _db.Conversations.Remove(me.Conversation);
         await _db.SaveChangesAsync();
+        _attachments.DeleteFiles(files);
         await _notifier.ConversationsChangedAsync(affected);
     }
 

@@ -57,4 +57,16 @@ public class ConversationsController : ControllerBase
         var message = await _conversations.SendMessageAsync(User.GetUserId(), id, request.Text);
         return StatusCode(StatusCodes.Status201Created, message);
     }
+
+    [HttpPost("{id:guid}/messages/images")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxImageRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxImageRequestBytes)]
+    public async Task<ActionResult<MessageDto>> SendImages(Guid id, [FromForm] SendImagesRequest request)
+    {
+        var message = await _conversations.SendMessageAsync(User.GetUserId(), id, request.Text, request.Images);
+        return StatusCode(StatusCodes.Status201Created, message);
+    }
+
+    private const long MaxImageRequestBytes = AttachmentService.MaxImagesPerMessage * AttachmentService.MaxImageBytes + 1024 * 1024;
 }

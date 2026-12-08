@@ -15,7 +15,7 @@ public interface IConversationService
 
     Task<List<MessageDto>> GetMessagesAsync(Guid myId, Guid conversationId, MessageListQuery options);
 
-    Task<MessageDto> SendMessageAsync(Guid myId, Guid conversationId, string text);
+    Task<MessageDto> SendMessageAsync(Guid myId, Guid conversationId, string? text, IReadOnlyList<IFormFile>? images = null);
 
     Task<MessageDto> EditMessageAsync(Guid myId, Guid messageId, string text);
 

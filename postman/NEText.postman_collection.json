@@ -50,6 +50,14 @@
     {
       "key": "messageId",
       "value": ""
+    },
+    {
+      "key": "imageUrl",
+      "value": ""
+    },
+    {
+      "key": "thumbnailUrl",
+      "value": ""
     }
   ],
   "item": [
@@ -601,6 +609,63 @@
               }
             },
             "url": "{{baseUrl}}/api/conversations/{{conversationId}}/messages"
+          }
+        },
+        {
+          "name": "Send images",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('messageId', pm.response.json().id);",
+                  "  pm.collectionVariables.set('imageUrl', pm.response.json().attachments[0].url);",
+                  "  pm.collectionVariables.set('thumbnailUrl', pm.response.json().attachments[0].thumbnailUrl);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "text",
+                  "value": "test image message",
+                  "type": "text"
+                },
+                {
+                  "key": "images",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/conversations/{{conversationId}}/messages/images"
+          }
+        },
+        {
+          "name": "Get image",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}{{imageUrl}}"
+          }
+        },
+        {
+          "name": "Get image thumbnail",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}{{thumbnailUrl}}"
           }
         },
         {

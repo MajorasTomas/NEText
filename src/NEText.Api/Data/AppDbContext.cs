@@ -16,6 +16,7 @@ public class AppDbContext : DbContext
     public DbSet<Message> Messages => Set<Message>();
     public DbSet<RefreshToken> RefreshTokens => Set<RefreshToken>();
     public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
+    public DbSet<Attachment> Attachments => Set<Attachment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -104,6 +105,23 @@ public class AppDbContext : DbContext
                 .OnDelete(DeleteBehavior.Cascade);
 
             entity.HasIndex(message => new { message.ConversationId, message.SentAtUtc });
+        });
+
+        modelBuilder.Entity<Attachment>(entity =>
+        {
+            entity.HasKey(attachment => attachment.Id);
+
+            entity.Property(attachment => attachment.FileName).HasMaxLength(255);
+            entity.Property(attachment => attachment.ContentType).HasMaxLength(32);
+            entity.Property(attachment => attachment.StorageKey).HasMaxLength(100);
+            entity.Property(attachment => attachment.ThumbnailKey).HasMaxLength(100);
+
+            entity.HasOne(attachment => attachment.Message)
+                .WithMany(message => message.Attachments)
+                .HasForeignKey(attachment => attachment.MessageId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(attachment => attachment.MessageId);
         });
 
         modelBuilder.Entity<RefreshToken>(entity =>

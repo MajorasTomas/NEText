@@ -16,4 +16,6 @@ public class Message
     public DateTime? EditedAtUtc { get; set; }
 
     public DateTime? DeletedAtUtc { get; set; }
+
+    public List<Attachment> Attachments { get; set; } = new();
 }

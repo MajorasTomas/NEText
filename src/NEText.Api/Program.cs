@@ -12,6 +12,7 @@ using NEText.Api.Errors;
 using NEText.Api.Hubs;
 using NEText.Api.OpenApi;
 using NEText.Api.Services;
+using NEText.Api.Storage;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -88,6 +89,10 @@ builder.Services.AddSingleton<IUserIdProvider, SubClaimUserIdProvider>();
 builder.Services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
 builder.Services.AddSingleton<ITokenService, TokenService>();
 
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.AddSingleton<IFileStorage, LocalFileStorage>();
+builder.Services.AddSingleton<AttachmentUrlSigner>();
+builder.Services.AddScoped<IAttachmentService, AttachmentService>();
 builder.Services.AddScoped<IChatNotifier, ChatNotifier>();
 builder.Services.AddScoped<ISessionService, SessionService>();
 builder.Services.AddScoped<IUserService, UserService>();

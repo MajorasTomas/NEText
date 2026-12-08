@@ -12,12 +12,14 @@ public class ConversationService : IConversationService
     private readonly AppDbContext _db;
     private readonly IFriendService _friends;
     private readonly IChatNotifier _notifier;
+    private readonly IAttachmentService _attachments;
 
-    public ConversationService(AppDbContext db, IFriendService friends, IChatNotifier notifier)
+    public ConversationService(AppDbContext db, IFriendService friends, IChatNotifier notifier, IAttachmentService attachments)
     {
         _db = db;
         _friends = friends;
         _notifier = notifier;
+        _attachments = attachments;
     }
 
     private static readonly Expression<Func<Message, MessageDto>> ToMessageDto = m => new MessageDto(
@@ -80,13 +82,14 @@ public class ConversationService : IConversationService
 
     public async Task<List<ConversationDto>> GetMyConversationsAsync(Guid myId, ConversationType? type)
     {
-        return await QueryConversations(myId, type: type).ToListAsync();
+        return await WithAttachmentsAsync(await QueryConversations(myId, type: type).ToListAsync());
     }
 
     public async Task<ConversationDto> GetAsync(Guid myId, Guid conversationId)
     {
-        return await QueryConversations(myId, conversationId).FirstOrDefaultAsync()
+        var conversation = await QueryConversations(myId, conversationId).FirstOrDefaultAsync()
             ?? throw new NotFoundException("Conversation not found.");
+        return (await WithAttachmentsAsync([conversation]))[0];
     }
 
     public async Task MarkAsReadAsync(Guid myId, Guid conversationId)
@@ -128,17 +131,19 @@ public class ConversationService : IConversationService
             query = query.Where(m => m.SentAtUtc < cursor);
         }
 
-        return await query
+        var messages = await query
             .OrderByDescending(m => m.SentAtUtc)
             .Take(options.Limit)
             .Select(ToMessageDto)
             .ToListAsync();
+        return await _attachments.IncludeAttachmentsAsync(messages);
     }
 
-    public async Task<MessageDto> SendMessageAsync(Guid myId, Guid conversationId, string text)
+    public async Task<MessageDto> SendMessageAsync(Guid myId, Guid conversationId, string? text, IReadOnlyList<IFormFile>? images = null)
     {
         var me = await FindMyParticipationAsync(myId, conversationId);
-        var trimmed = RequireText(text);
+        images ??= [];
+        var trimmed = images.Count > 0 ? (text ?? "").Trim() : RequireText(text ?? "");
         var conversation = await _db.Conversations.SingleAsync(c => c.Id == conversationId);
 
         if (conversation.Type == ConversationType.Direct)
@@ -164,11 +169,20 @@ public class ConversationService : IConversationService
             SentAtUtc = now
         };
         _db.Messages.Add(message);
+        message.Attachments.AddRange(await _attachments.StoreImagesAsync(message.Id, images));
 
         conversation.LastMessageAtUtc = now;
         me.LastReadAtUtc = now;
 
-        await _db.SaveChangesAsync();
+        try
+        {
+            await _db.SaveChangesAsync();
+        }
+        catch
+        {
+            _attachments.DeleteFiles(message.Attachments.SelectMany(a => new[] { a.StorageKey, a.ThumbnailKey }));
+            throw;
+        }
 
         var sent = await GetMessageDtoAsync(message.Id);
         await _notifier.MessageCreatedAsync(sent);
@@ -210,9 +224,13 @@ public class ConversationService : IConversationService
             return;
         }
 
+        var files = await _attachments.GetFileKeysForMessageAsync(message.Id);
+        await _db.Attachments.Where(a => a.MessageId == message.Id).ExecuteDeleteAsync();
+
         message.Text = string.Empty;
         message.DeletedAtUtc = DateTime.UtcNow;
         await _db.SaveChangesAsync();
+        _attachments.DeleteFiles(files);
 
         await _notifier.MessageUpdatedAsync(await GetMessageDtoAsync(message.Id));
     }
@@ -268,9 +286,19 @@ public class ConversationService : IConversationService
                ?? throw new NotFoundException("Message not found.");
     }
 
-    private Task<MessageDto> GetMessageDtoAsync(Guid messageId)
+    private async Task<MessageDto> GetMessageDtoAsync(Guid messageId)
     {
-        return _db.Messages.Where(m => m.Id == messageId).Select(ToMessageDto).SingleAsync();
+        var message = await _db.Messages.Where(m => m.Id == messageId).Select(ToMessageDto).SingleAsync();
+        return (await _attachments.IncludeAttachmentsAsync([message]))[0];
+    }
+
+    private async Task<List<ConversationDto>> WithAttachmentsAsync(List<ConversationDto> conversations)
+    {
+        var lastMessages = conversations.Where(c => c.LastMessage is not null).Select(c => c.LastMessage!).ToList();
+        var withAttachments = (await _attachments.IncludeAttachmentsAsync(lastMessages)).ToDictionary(m => m.Id);
+        return conversations
+            .Select(c => c.LastMessage is null ? c : c with { LastMessage = withAttachments[c.LastMessage.Id] })
+            .ToList();
     }
 
     private static string RequireText(string text)

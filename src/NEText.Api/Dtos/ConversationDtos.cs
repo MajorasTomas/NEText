@@ -47,4 +47,27 @@ public record MessageDto(
     DateTime SentAtUtc,
     DateTime? EditedAtUtc,
     bool IsDeleted
+)
+{
+    public IReadOnlyList<AttachmentDto> Attachments { get; init; } = [];
+}
+
+public record AttachmentDto(
+    Guid Id,
+    string FileName,
+    string ContentType,
+    long SizeBytes,
+    int Width,
+    int Height,
+    string Url,
+    string ThumbnailUrl
 );
+
+public class SendImagesRequest
+{
+    [MaxLength(4000)]
+    public string? Text { get; set; }
+
+    [Required, MinLength(1, ErrorMessage = "Attach at least one image.")]
+    public List<IFormFile> Images { get; set; } = new();
+}
