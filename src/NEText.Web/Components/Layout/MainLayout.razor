@@ -23,7 +23,7 @@
                     <span class="live-dot @(Chat.IsLive ? "on" : "off")"></span>
                     @(Chat.IsLive ? "live" : "connecting…")
                 </span>
-                <span>Logged in as <a href="account" class="fw-bold">@Auth.User!.Username</a></span>
+                <span>Logged in as <a href="account" class="fw-bold user-link"><Avatar Name="@Auth.User!.Username" Seed="@Auth.User.Id" Size="26" />@Auth.User.Username</a></span>
                 <button class="btn btn-link" @onclick="Sessions.LogOutAsync">Log out</button>
             }
             else

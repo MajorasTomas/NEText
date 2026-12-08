@@ -1,0 +1,28 @@
+<span class="avatar" style="width:@(Size)px;height:@(Size)px;font-size:@(Size * 2 / 5)px;background-color:@Color" data-initial="@Initial" aria-hidden="true"></span>
+
+@code {
+    private static readonly string[] Colors =
+    [
+        "#2563eb", "#7c3aed", "#db2777", "#dc2626", "#c2410c", "#15803d", "#0e7490", "#4f46e5"
+    ];
+
+    [Parameter, EditorRequired] public string Name { get; set; } = "";
+    [Parameter] public Guid? Seed { get; set; }
+    [Parameter] public bool Group { get; set; }
+    [Parameter] public int Size { get; set; } = 40;
+
+    private string Initial => Group ? "#" : string.IsNullOrWhiteSpace(Name) ? "?" : Name.Trim()[..1].ToUpperInvariant();
+
+    private string Color
+    {
+        get
+        {
+            if (Group)
+            {
+                return "#64748b";
+            }
+            var hash = Seed is Guid id ? id.ToByteArray().Sum(b => b) : Name.Sum(c => c);
+            return Colors[hash % Colors.Length];
+        }
+    }
+}

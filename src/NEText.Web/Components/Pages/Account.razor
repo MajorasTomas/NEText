@@ -1,4 +1,5 @@
 @page "/account"
+@using System.Globalization
 @inject ApiClient Api
 @inject AuthState Auth
 
@@ -7,9 +8,19 @@
 <div class="narrow">
     <h1>Account</h1>
 
-    <p class="text-muted">Email: @Auth.User?.Email</p>
+    @if (Auth.User is { } user)
+    {
+        <div class="profile-header">
+            <Avatar Name="@user.Username" Seed="@user.Id" Size="80" />
+            <div>
+                <h2 class="h4">@user.Username</h2>
+                <div class="text-muted">@user.Email</div>
+                <div class="text-muted small">Member since @user.CreatedAtUtc.ToLocalTime().ToString("d MMMM yyyy", CultureInfo.InvariantCulture)</div>
+            </div>
+        </div>
+    }
 
-    <section class="mb-4">
+    <section class="card card-body mb-4">
         <h5>Username</h5>
         <form class="d-flex gap-2" @onsubmit="ChangeUsernameAsync">
             <input id="username" class="form-control" maxlength="32" @bind="username" @bind:event="oninput" />
@@ -23,7 +34,7 @@
         }
     </section>
 
-    <section class="mb-4">
+    <section class="card card-body mb-4">
         <h5>Password</h5>
         <form @onsubmit="ChangePasswordAsync">
             <input id="current-password" class="form-control mb-2" type="password" placeholder="Current password"
@@ -40,10 +51,10 @@
             <button class="btn btn-primary" type="submit"
                     disabled="@(currentPassword.Length == 0 || newPassword.Length == 0 || confirmPassword.Length == 0)">Change password</button>
         </form>
-        <p class="text-muted small mt-2">Changing your password logs you out on all other devices.</p>
+        <p class="text-muted small mt-2 mb-0">Changing your password logs you out on all other devices.</p>
     </section>
 
-    <section class="border border-danger rounded p-3">
+    <section class="card card-body border-danger">
         <h5 class="text-danger">Delete account</h5>
         <p class="small">
             Your profile, friends and group memberships are removed. Messages you already sent stay visible to others

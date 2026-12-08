@@ -23,21 +23,24 @@
 
         @foreach (var conversation in conversations)
         {
-            <div class="chat-list-item @(conversation.Id == ConversationId ? "active" : "")" @onclick="() => Open(conversation.Id)">
-                <div class="d-flex justify-content-between align-items-center">
-                    <strong class="text-truncate">@conversation.Title</strong>
-                    <span class="text-nowrap">
-                        @if (conversation.Type == ConversationType.Group)
-                        {
-                            <span class="badge text-bg-light border me-1">group</span>
-                        }
-                        @if (conversation.UnreadCount > 0)
-                        {
-                            <span class="badge text-bg-primary">@conversation.UnreadCount</span>
-                        }
-                    </span>
+            <div class="chat-list-item d-flex align-items-center gap-2 @(conversation.Id == ConversationId ? "active" : "")" @onclick="() => Open(conversation.Id)">
+                <Avatar Name="@conversation.Title" Seed="@conversation.OtherUser?.Id" Group="@(conversation.Type == ConversationType.Group)" />
+                <div class="flex-grow-1" style="min-width: 0">
+                    <div class="d-flex justify-content-between align-items-center">
+                        <strong class="text-truncate">@conversation.Title</strong>
+                        <span class="text-nowrap">
+                            @if (conversation.Type == ConversationType.Group)
+                            {
+                                <span class="badge text-bg-light border me-1">group</span>
+                            }
+                            @if (conversation.UnreadCount > 0)
+                            {
+                                <span class="badge text-bg-primary">@conversation.UnreadCount</span>
+                            }
+                        </span>
+                    </div>
+                    <div class="chat-preview">@Preview(conversation)</div>
                 </div>
-                <div class="chat-preview">@Preview(conversation)</div>
             </div>
         }
     </aside>
@@ -505,8 +508,8 @@
     {
         null => "No messages yet",
         { IsDeleted: true } => "message deleted",
-        { Text: null or "", Attachments.Count: 1 } last => $"{last.SenderUsername}: Photo",
-        { Text: null or "", Attachments.Count: > 1 } last => $"{last.SenderUsername}: {last.Attachments.Count} photos",
+        { Text: null or "", Attachments.Count: 1 } last => $"{last.SenderUsername}: 📷 Photo",
+        { Text: null or "", Attachments.Count: > 1 } last => $"{last.SenderUsername}: 📷 {last.Attachments.Count} photos",
         var last => $"{last.SenderUsername}: {last.Text}"
     };
 
