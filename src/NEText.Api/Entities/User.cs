@@ -14,5 +14,7 @@ public class User
 
     public DateTime CreatedAtUtc { get; set; }
 
+    public Guid? AvatarId { get; set; }
+
     public DateTime? DeletedAtUtc { get; set; }
 }

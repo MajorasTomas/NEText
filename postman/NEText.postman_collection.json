@@ -58,6 +58,10 @@
     {
       "key": "thumbnailUrl",
       "value": ""
+    },
+    {
+      "key": "avatarUrl",
+      "value": ""
     }
   ],
   "item": [
@@ -276,6 +280,53 @@
               }
             },
             "url": "{{baseUrl}}/api/account/password"
+          }
+        },
+        {
+          "name": "Upload profile picture",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "  pm.collectionVariables.set('avatarUrl', pm.response.json().avatarUrl);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "PUT",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "image",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            },
+            "url": "{{baseUrl}}/api/account/avatar"
+          }
+        },
+        {
+          "name": "Remove profile picture",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}/api/account/avatar"
+          }
+        },
+        {
+          "name": "Get profile picture",
+          "request": {
+            "auth": {
+              "type": "noauth"
+            },
+            "method": "GET",
+            "url": "{{baseUrl}}{{avatarUrl}}"
           }
         },
         {

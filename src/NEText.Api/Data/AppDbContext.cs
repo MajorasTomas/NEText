@@ -29,6 +29,7 @@ public class AppDbContext : DbContext
 
             entity.HasIndex(user => user.Username).IsUnique();
             entity.HasIndex(user => user.Email).IsUnique();
+            entity.HasIndex(user => user.AvatarId).IsUnique();
         });
 
         modelBuilder.Entity<FriendRequest>(entity =>

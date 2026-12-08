@@ -17,4 +17,10 @@ public record DeleteAccountRequest(
     [Required] string Password
 );
 
+public class UploadAvatarRequest
+{
+    [Required(ErrorMessage = "Choose a picture to upload.")]
+    public IFormFile? Image { get; set; }
+}
+
 public record BlockedUserDto(UserDto User, DateTime BlockedAtUtc);

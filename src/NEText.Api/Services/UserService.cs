@@ -4,6 +4,7 @@ using NEText.Api.Data;
 using NEText.Api.Dtos;
 using NEText.Api.Entities;
 using NEText.Api.Errors;
+using NEText.Api.Storage;
 using Npgsql;
 
 namespace NEText.Api.Services;
@@ -94,7 +95,7 @@ public class UserService : IUserService
     {
         return await VisibleTo(myId)
                    .Where(u => u.Id == id)
-                   .Select(u => new UserDto(u.Id, u.Username, u.CreatedAtUtc))
+                   .Select(u => new UserDto(u.Id, u.Username, u.CreatedAtUtc, Avatars.UrlFor(u.AvatarId)))
                    .FirstOrDefaultAsync()
                ?? throw new NotFoundException($"User '{id}' was not found.");
     }
@@ -107,7 +108,7 @@ public class UserService : IUserService
             .Where(u => EF.Functions.ILike(u.Username, pattern))
             .OrderBy(u => u.Username)
             .Take(MaxSearchResults)
-            .Select(u => new UserDto(u.Id, u.Username, u.CreatedAtUtc))
+            .Select(u => new UserDto(u.Id, u.Username, u.CreatedAtUtc, Avatars.UrlFor(u.AvatarId)))
             .ToListAsync();
     }
 
@@ -115,7 +116,7 @@ public class UserService : IUserService
         _db.Users.Where(u => u.DeletedAtUtc == null
                              && !_db.UserBlocks.Any(b => b.BlockerId == u.Id && b.BlockedId == myId));
 
-    private static UserDto ToDto(User u) => new(u.Id, u.Username, u.CreatedAtUtc);
+    private static UserDto ToDto(User u) => new(u.Id, u.Username, u.CreatedAtUtc, Avatars.UrlFor(u.AvatarId));
 
-    private static CurrentUserDto ToCurrentUserDto(User u) => new(u.Id, u.Username, u.Email, u.CreatedAtUtc);
+    private static CurrentUserDto ToCurrentUserDto(User u) => new(u.Id, u.Username, u.Email, u.CreatedAtUtc, Avatars.UrlFor(u.AvatarId));
 }

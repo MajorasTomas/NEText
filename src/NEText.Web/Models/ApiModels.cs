@@ -19,9 +19,9 @@ public enum ParticipantRole
     Admin
 }
 
-public record UserDto(Guid Id, string Username, DateTime CreatedAtUtc);
+public record UserDto(Guid Id, string Username, DateTime CreatedAtUtc, string? AvatarUrl);
 
-public record CurrentUserDto(Guid Id, string Username, string Email, DateTime CreatedAtUtc);
+public record CurrentUserDto(Guid Id, string Username, string Email, DateTime CreatedAtUtc, string? AvatarUrl);
 
 public record LoginResponse(
     string AccessToken,

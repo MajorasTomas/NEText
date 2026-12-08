@@ -281,6 +281,12 @@ h1:focus {
     content: attr(data-initial);
 }
 
+.avatar-photo {
+    display: inline-block;
+    object-fit: cover;
+    background-color: #e5e7eb;
+}
+
 .user-link .avatar {
     vertical-align: middle;
     margin-right: .4rem;

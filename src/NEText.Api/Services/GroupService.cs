@@ -4,6 +4,7 @@ using NEText.Api.Data;
 using NEText.Api.Dtos;
 using NEText.Api.Entities;
 using NEText.Api.Errors;
+using NEText.Api.Storage;
 
 namespace NEText.Api.Services;
 
@@ -32,7 +33,7 @@ public class GroupService : IGroupService
     }
 
     private static readonly Expression<Func<ConversationParticipant, GroupMemberDto>> ToMemberDto = p => new GroupMemberDto(
-        new UserDto(p.User.Id, p.User.Username, p.User.CreatedAtUtc),
+        new UserDto(p.User.Id, p.User.Username, p.User.CreatedAtUtc, Avatars.UrlFor(p.User.AvatarId)),
         p.Role,
         p.Nickname,
         p.JoinedAtUtc);

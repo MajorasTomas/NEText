@@ -1,4 +1,13 @@
-<span class="avatar" style="width:@(Size)px;height:@(Size)px;font-size:@(Size * 2 / 5)px;background-color:@Color" data-initial="@Initial" aria-hidden="true"></span>
+@inject ApiClient Api
+
+@if (!string.IsNullOrEmpty(ImageUrl))
+{
+    <img class="avatar avatar-photo" src="@Api.AbsoluteUrl(ImageUrl)" alt="" width="@Size" height="@Size" aria-hidden="true" />
+}
+else
+{
+    <span class="avatar" style="width:@(Size)px;height:@(Size)px;font-size:@(Size * 2 / 5)px;background-color:@Color" data-initial="@Initial" aria-hidden="true"></span>
+}
 
 @code {
     private static readonly string[] Colors =
@@ -10,6 +19,7 @@
     [Parameter] public Guid? Seed { get; set; }
     [Parameter] public bool Group { get; set; }
     [Parameter] public int Size { get; set; } = 40;
+    [Parameter] public string? ImageUrl { get; set; }
 
     private string Initial => Group ? "#" : string.IsNullOrWhiteSpace(Name) ? "?" : Name.Trim()[..1].ToUpperInvariant();
 

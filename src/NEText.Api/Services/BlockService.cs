@@ -3,6 +3,7 @@ using NEText.Api.Data;
 using NEText.Api.Dtos;
 using NEText.Api.Entities;
 using NEText.Api.Errors;
+using NEText.Api.Storage;
 using Npgsql;
 
 namespace NEText.Api.Services;
@@ -24,7 +25,7 @@ public class BlockService : IBlockService
             .Where(b => b.BlockerId == myId)
             .OrderByDescending(b => b.CreatedAtUtc)
             .Select(b => new BlockedUserDto(
-                new UserDto(b.Blocked.Id, b.Blocked.Username, b.Blocked.CreatedAtUtc),
+                new UserDto(b.Blocked.Id, b.Blocked.Username, b.Blocked.CreatedAtUtc, Avatars.UrlFor(b.Blocked.AvatarId)),
                 b.CreatedAtUtc))
             .ToListAsync();
     }

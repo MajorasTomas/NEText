@@ -24,7 +24,7 @@
         @foreach (var conversation in conversations)
         {
             <div class="chat-list-item d-flex align-items-center gap-2 @(conversation.Id == ConversationId ? "active" : "")" @onclick="() => Open(conversation.Id)">
-                <Avatar Name="@conversation.Title" Seed="@conversation.OtherUser?.Id" Group="@(conversation.Type == ConversationType.Group)" />
+                <Avatar Name="@conversation.Title" Seed="@conversation.OtherUser?.Id" ImageUrl="@conversation.OtherUser?.AvatarUrl" Group="@(conversation.Type == ConversationType.Group)" />
                 <div class="flex-grow-1" style="min-width: 0">
                     <div class="d-flex justify-content-between align-items-center">
                         <strong class="text-truncate">@conversation.Title</strong>

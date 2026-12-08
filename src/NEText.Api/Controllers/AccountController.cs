@@ -30,10 +30,26 @@ public class AccountController : ControllerBase
         return Ok(await _account.ChangePasswordAsync(User.GetUserId(), request.CurrentPassword, request.NewPassword));
     }
 
+    [HttpPut("avatar")]
+    [RequestSizeLimit(MaxAvatarRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxAvatarRequestBytes)]
+    public async Task<ActionResult<CurrentUserDto>> UploadAvatar([FromForm] UploadAvatarRequest request)
+    {
+        return Ok(await _account.SetAvatarAsync(User.GetUserId(), request.Image!));
+    }
+
+    [HttpDelete("avatar")]
+    public async Task<ActionResult<CurrentUserDto>> RemoveAvatar()
+    {
+        return Ok(await _account.RemoveAvatarAsync(User.GetUserId()));
+    }
+
     [HttpDelete]
     public async Task<IActionResult> Delete([FromBody] DeleteAccountRequest request)
     {
         await _account.DeleteAsync(User.GetUserId(), request.Password);
         return NoContent();
     }
+
+    private const long MaxAvatarRequestBytes = AccountService.MaxAvatarBytes + 1024 * 1024;
 }

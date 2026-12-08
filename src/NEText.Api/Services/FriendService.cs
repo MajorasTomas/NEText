@@ -4,6 +4,7 @@ using NEText.Api.Data;
 using NEText.Api.Dtos;
 using NEText.Api.Entities;
 using NEText.Api.Errors;
+using NEText.Api.Storage;
 using Npgsql;
 
 namespace NEText.Api.Services;
@@ -21,8 +22,8 @@ public class FriendService : IFriendService
 
     private static readonly Expression<Func<FriendRequest, FriendRequestDto>> ToDto = r => new FriendRequestDto(
         r.Id,
-        new UserDto(r.From.Id, r.From.Username, r.From.CreatedAtUtc),
-        new UserDto(r.To.Id, r.To.Username, r.To.CreatedAtUtc),
+        new UserDto(r.From.Id, r.From.Username, r.From.CreatedAtUtc, Avatars.UrlFor(r.From.AvatarId)),
+        new UserDto(r.To.Id, r.To.Username, r.To.CreatedAtUtc, Avatars.UrlFor(r.To.AvatarId)),
         r.Status,
         r.CreatedAtUtc,
         r.RespondedAtUtc);

@@ -47,6 +47,24 @@ public class ApiClient
         _auth.SignIn(session);
     }
 
+    public async Task UploadAvatarAsync(ImageUpload image)
+    {
+        using var response = await SendRawAsync(HttpMethod.Put, "api/account/avatar", () =>
+        {
+            var part = new ByteArrayContent(image.Content);
+            part.Headers.ContentType = new MediaTypeHeaderValue(
+                string.IsNullOrEmpty(image.ContentType) ? "application/octet-stream" : image.ContentType);
+            return new MultipartFormDataContent { { part, "image", image.FileName } };
+        });
+        _auth.UpdateUser((await response.Content.ReadFromJsonAsync<CurrentUserDto>(Json))!);
+    }
+
+    public async Task RemoveAvatarAsync()
+    {
+        var user = await SendAsync<CurrentUserDto>(HttpMethod.Delete, "api/account/avatar");
+        _auth.UpdateUser(user);
+    }
+
     public async Task DeleteAccountAsync(string password)
     {
         await SendAsync(HttpMethod.Delete, "api/account", new { password });

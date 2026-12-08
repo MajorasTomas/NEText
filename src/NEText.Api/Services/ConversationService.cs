@@ -4,6 +4,7 @@ using NEText.Api.Data;
 using NEText.Api.Dtos;
 using NEText.Api.Entities;
 using NEText.Api.Errors;
+using NEText.Api.Storage;
 
 namespace NEText.Api.Services;
 
@@ -256,7 +257,7 @@ public class ConversationService : IConversationService
                 p.Conversation.Type == ConversationType.Direct
                     ? p.Conversation.Participants
                         .Where(other => other.UserId != myId)
-                        .Select(other => new UserDto(other.User.Id, other.User.Username, other.User.CreatedAtUtc))
+                        .Select(other => new UserDto(other.User.Id, other.User.Username, other.User.CreatedAtUtc, Avatars.UrlFor(other.User.AvatarId)))
                         .FirstOrDefault()
                     : null,
                 p.Conversation.Participants.Count,

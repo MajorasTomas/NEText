@@ -10,17 +10,12 @@ public static class ImageProcessor
     private const int MaxSourcePixels = 40_000_000;
     private const int MaxFullSize = 2048;
     private const int MaxThumbnailSize = 480;
+    private const int AvatarSize = 256;
 
     public static ProcessedImage Process(byte[] bytes)
     {
         using var data = SKData.CreateCopy(bytes);
-        using var codec = SKCodec.Create(data)
-            ?? throw new BadRequestException("Only JPEG, PNG, GIF and WebP images are supported.");
-
-        if ((long)codec.Info.Width * codec.Info.Height > MaxSourcePixels)
-        {
-            throw new BadRequestException("The image dimensions are too large.");
-        }
+        using var codec = OpenCodec(data);
 
         switch (codec.EncodedFormat)
         {
@@ -35,6 +30,49 @@ public static class ImageProcessor
             default:
                 throw new BadRequestException("Only JPEG, PNG, GIF and WebP images are supported.");
         }
+    }
+
+    public static byte[] CreateAvatar(byte[] bytes)
+    {
+        using var data = SKData.CreateCopy(bytes);
+        using var codec = OpenCodec(data);
+        if (codec.EncodedFormat is not (SKEncodedImageFormat.Jpeg or SKEncodedImageFormat.Png
+            or SKEncodedImageFormat.Gif or SKEncodedImageFormat.Webp))
+        {
+            throw new BadRequestException("Only JPEG, PNG, GIF and WebP images are supported.");
+        }
+
+        using var decoded = SKBitmap.Decode(codec)
+            ?? throw new BadRequestException("The image could not be read.");
+        using var oriented = ApplyOrientation(decoded, codec.EncodedOrigin);
+        using var image = SKImage.FromBitmap(oriented);
+
+        var side = Math.Min(image.Width, image.Height);
+        var square = SKRect.Create((image.Width - side) / 2f, (image.Height - side) / 2f, side, side);
+
+        using var avatar = new SKBitmap(AvatarSize, AvatarSize);
+        using (var canvas = new SKCanvas(avatar))
+        {
+            canvas.Clear(SKColors.White);
+            canvas.DrawImage(image, square, SKRect.Create(AvatarSize, AvatarSize),
+                new SKSamplingOptions(SKFilterMode.Linear, SKMipmapMode.Linear));
+        }
+
+        return Encode(avatar, SKEncodedImageFormat.Jpeg);
+    }
+
+    private static SKCodec OpenCodec(SKData data)
+    {
+        var codec = SKCodec.Create(data)
+            ?? throw new BadRequestException("Only JPEG, PNG, GIF and WebP images are supported.");
+
+        if ((long)codec.Info.Width * codec.Info.Height > MaxSourcePixels)
+        {
+            codec.Dispose();
+            throw new BadRequestException("The image dimensions are too large.");
+        }
+
+        return codec;
     }
 
     private static ProcessedImage Reencode(SKCodec codec, SKEncodedImageFormat format, string contentType, string extension)

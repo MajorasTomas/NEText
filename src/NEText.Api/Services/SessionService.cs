@@ -8,6 +8,7 @@ using NEText.Api.Data;
 using NEText.Api.Dtos;
 using NEText.Api.Entities;
 using NEText.Api.Errors;
+using NEText.Api.Storage;
 
 namespace NEText.Api.Services;
 
@@ -99,7 +100,7 @@ public class SessionService : ISessionService
             access.ExpiresAtUtc,
             refreshToken,
             refreshExpiresAtUtc,
-            new CurrentUserDto(user.Id, user.Username, user.Email, user.CreatedAtUtc));
+            new CurrentUserDto(user.Id, user.Username, user.Email, user.CreatedAtUtc, Avatars.UrlFor(user.AvatarId)));
     }
 
     private Task<RefreshToken?> FindAsync(string refreshToken)
