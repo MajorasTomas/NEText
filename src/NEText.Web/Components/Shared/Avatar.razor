@@ -1,8 +1,9 @@
 @inject ApiClient Api
 
-@if (!string.IsNullOrEmpty(ImageUrl))
+@if (!string.IsNullOrEmpty(ImageUrl) && ImageUrl != failedUrl)
 {
-    <img class="avatar avatar-photo" src="@Api.AbsoluteUrl(ImageUrl)" alt="" width="@Size" height="@Size" aria-hidden="true" />
+    <img class="avatar avatar-photo" src="@Api.AbsoluteUrl(ImageUrl)" alt="" width="@Size" height="@Size" aria-hidden="true"
+         @onerror="() => failedUrl = ImageUrl" />
 }
 else
 {
@@ -20,6 +21,8 @@ else
     [Parameter] public bool Group { get; set; }
     [Parameter] public int Size { get; set; } = 40;
     [Parameter] public string? ImageUrl { get; set; }
+
+    private string? failedUrl;
 
     private string Initial => Group ? "#" : string.IsNullOrWhiteSpace(Name) ? "?" : Name.Trim()[..1].ToUpperInvariant();
 

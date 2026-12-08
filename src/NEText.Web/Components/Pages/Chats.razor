@@ -63,54 +63,70 @@
             </div>
 
             <div class="messages">
+                @{ Guid? newerSenderId = null; }
                 @foreach (var message in Enumerable.Reverse(messages))
                 {
                     var mine = message.SenderId == Auth.User?.Id;
-                    <div class="message @(mine ? "mine" : "") @(message.IsDeleted ? "deleted" : "")">
-                        @if (!mine && current.Type == ConversationType.Group)
+                    var showAvatar = message.SenderId != newerSenderId;
+                    newerSenderId = message.SenderId;
+                    <div class="message-row @(mine ? "mine" : "")">
+                        @if (!mine)
                         {
-                            <div class="message-sender">@message.SenderUsername</div>
+                            @if (showAvatar)
+                            {
+                                <Avatar Name="@message.SenderUsername" Seed="@message.SenderId" ImageUrl="@message.SenderAvatarUrl" Size="28" />
+                            }
+                            else
+                            {
+                                <span class="message-avatar-space"></span>
+                            }
                         }
+                        <div class="message @(mine ? "mine" : "") @(message.IsDeleted ? "deleted" : "")">
+                            @if (!mine && current.Type == ConversationType.Group)
+                            {
+                                <div class="message-sender">@message.SenderUsername</div>
+                            }
 
-                        @if (editingId == message.Id)
-                        {
-                            <form class="d-flex gap-1" @onsubmit="SaveEditAsync">
-                                <input class="form-control form-control-sm" @bind="editText" @bind:event="oninput" />
-                                <button class="btn btn-sm btn-primary" type="submit">Save</button>
-                                <button class="btn btn-sm btn-light" type="button" @onclick="() => editingId = null">Cancel</button>
-                            </form>
-                        }
-                        else
-                        {
-                            @if (message.Attachments.Count > 0)
+                            @if (editingId == message.Id)
                             {
-                                <div class="message-images">
-                                    @foreach (var image in message.Attachments)
-                                    {
-                                        <button type="button" class="image-thumb" title="@image.FileName" @onclick="() => OpenImage(image)">
-                                            <img src="@Api.AbsoluteUrl(image.ThumbnailUrl)" alt="@image.FileName" loading="lazy"
-                                                 style="aspect-ratio: @image.Width / @image.Height" />
-                                        </button>
-                                    }
-                                </div>
+                                <form class="d-flex gap-1" @onsubmit="SaveEditAsync">
+                                    <input class="form-control form-control-sm" @bind="editText" @bind:event="oninput" />
+                                    <button class="btn btn-sm btn-primary" type="submit">Save</button>
+                                    <button class="btn btn-sm btn-light" type="button" @onclick="() => editingId = null">Cancel</button>
+                                </form>
                             }
-                            @if (message.IsDeleted || !string.IsNullOrEmpty(message.Text))
+                            else
                             {
-                                <div class="message-text">@(message.IsDeleted ? "message deleted" : message.Text)</div>
+                                @if (message.Attachments.Count > 0)
+                                {
+                                    <div class="message-images">
+                                        @foreach (var image in message.Attachments)
+                                        {
+                                            <button type="button" class="image-thumb" title="@image.FileName" @onclick="() => OpenImage(image)">
+                                                <img src="@Api.AbsoluteUrl(image.ThumbnailUrl)" alt="@image.FileName" loading="lazy"
+                                                     style="aspect-ratio: @image.Width / @image.Height" />
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                @if (message.IsDeleted || !string.IsNullOrEmpty(message.Text))
+                                {
+                                    <div class="message-text">@(message.IsDeleted ? "message deleted" : message.Text)</div>
+                                }
                             }
-                        }
 
-                        <div class="message-meta">
-                            @message.SentAtUtc.ToLocalTime().ToString("g")
-                            @if (message.EditedAtUtc is not null && !message.IsDeleted)
-                            {
-                                <span> · edited</span>
-                            }
-                            @if (mine && !message.IsDeleted && editingId != message.Id)
-                            {
-                                <button class="btn btn-link message-action" @onclick="() => StartEdit(message)">edit</button>
-                                <button class="btn btn-link message-action text-danger" @onclick="() => DeleteAsync(message)">delete</button>
-                            }
+                            <div class="message-meta">
+                                @message.SentAtUtc.ToLocalTime().ToString("g")
+                                @if (message.EditedAtUtc is not null && !message.IsDeleted)
+                                {
+                                    <span> · edited</span>
+                                }
+                                @if (mine && !message.IsDeleted && editingId != message.Id)
+                                {
+                                    <button class="btn btn-link message-action" @onclick="() => StartEdit(message)">edit</button>
+                                    <button class="btn btn-link message-action text-danger" @onclick="() => DeleteAsync(message)">delete</button>
+                                }
+                            </div>
                         </div>
                     </div>
                 }

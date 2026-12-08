@@ -28,6 +28,7 @@ public class ConversationService : IConversationService
         m.ConversationId,
         m.SenderId,
         m.Sender.Username,
+        Avatars.UrlFor(m.Sender.AvatarId),
         m.DeletedAtUtc == null ? m.Text : null,
         m.SentAtUtc,
         m.EditedAtUtc,

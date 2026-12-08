@@ -36,13 +36,14 @@ public class AvatarTests(ApiFactory factory) : ApiTestBase(factory)
     }
 
     [Fact]
-    public async Task Other_users_see_the_picture_in_chats_search_requests_and_groups()
+    public async Task Other_users_see_the_picture_in_chats_messages_search_requests_and_groups()
     {
         var me = await CreateUserAsync("me");
         var friend = await CreateUserAsync("friend");
         var stranger = await CreateUserAsync("stranger");
         await MakeFriendsAsync(me, friend);
-        await StartChatAsync(me, friend);
+        var chat = await StartChatAsync(me, friend);
+        await SendAsync(me, chat.Id, "hi");
         var group = await CreateGroupAsync(friend, "group", me);
         await stranger.Client.PostAsJsonAsync("/api/friend-requests", new { toUserId = me.Id });
 
@@ -54,6 +55,8 @@ public class AvatarTests(ApiFactory factory) : ApiTestBase(factory)
         Assert.Equal(url, found.Single(u => u.Id == me.Id).AvatarUrl);
         var members = await GetAsync<List<GroupMemberDto>>(friend, $"/api/groups/{group.Id}/members");
         Assert.Equal(url, members.Single(m => m.User.Id == me.Id).User.AvatarUrl);
+        var messages = await GetAsync<List<MessageDto>>(friend, $"/api/conversations/{chat.Id}/messages");
+        Assert.Equal(url, messages.Single().SenderAvatarUrl);
         var outgoing = await GetAsync<List<FriendRequestDto>>(stranger, "/api/friend-requests/outgoing");
         Assert.Equal(url, outgoing.Single().To.AvatarUrl);
     }

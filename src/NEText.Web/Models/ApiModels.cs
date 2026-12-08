@@ -47,6 +47,7 @@ public record MessageDto(
     Guid ConversationId,
     Guid SenderId,
     string SenderUsername,
+    string? SenderAvatarUrl,
     string? Text,
     DateTime SentAtUtc,
     DateTime? EditedAtUtc,
