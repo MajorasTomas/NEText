@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/NEText.Api/NEText.Api.csproj" />
+    <Project Path="src/NEText.Web/NEText.Web.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/NEText.Api.Tests/NEText.Api.Tests.csproj" />

@@ -1,0 +1,109 @@
+@page "/groups/new"
+@implements IDisposable
+@inject ApiClient Api
+@inject NavigationManager Nav
+@inject ChatConnection Chat
+
+<PageTitle>New group</PageTitle>
+
+<div class="narrow">
+    <h1>New group</h1>
+
+    <form @onsubmit="CreateAsync">
+        <div class="mb-3">
+            <label class="form-label" for="name">Group name</label>
+            <input id="name" class="form-control" maxlength="64" @bind="name" @bind:event="oninput" />
+        </div>
+
+        <label class="form-label">Members (only your friends can be added)</label>
+        @if (friends is null)
+        {
+            <p class="text-muted small">Loading…</p>
+        }
+        else if (friends.Count == 0)
+        {
+            <p class="text-muted small">You have no friends yet. Add some on the <a href="friends">Friends</a> page first.</p>
+        }
+        else
+        {
+            <ul class="list-group mb-3">
+                @foreach (var friend in friends)
+                {
+                    <li class="list-group-item">
+                        <label class="form-check-label d-flex gap-2">
+                            <input class="form-check-input" type="checkbox"
+                                   checked="@selected.Contains(friend.UserId)"
+                                   @onchange="() => Toggle(friend.UserId)" />
+                            @friend.Username
+                        </label>
+                    </li>
+                }
+            </ul>
+        }
+
+        <ErrorAlert Message="@error" />
+
+        <button class="btn btn-primary" type="submit" disabled="@(string.IsNullOrWhiteSpace(name) || selected.Count == 0)">Create group</button>
+    </form>
+</div>
+
+@code {
+    private string name = "";
+    private List<FriendDto>? friends;
+    private readonly HashSet<Guid> selected = new();
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Chat.FriendsChanged += OnFriendsChanged;
+        try
+        {
+            friends = await Api.GetFriendsAsync();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+            friends = new();
+        }
+    }
+
+    private Task OnFriendsChanged() => InvokeAsync(async () =>
+    {
+        try
+        {
+            friends = await Api.GetFriendsAsync();
+            selected.IntersectWith(friends.Select(friend => friend.UserId));
+            StateHasChanged();
+        }
+        catch (ApiException)
+        {
+        }
+    });
+
+    public void Dispose()
+    {
+        Chat.FriendsChanged -= OnFriendsChanged;
+    }
+
+    private void Toggle(Guid userId)
+    {
+        if (!selected.Remove(userId))
+        {
+            selected.Add(userId);
+        }
+    }
+
+    private async Task CreateAsync()
+    {
+        error = null;
+        try
+        {
+            var group = await Api.CreateGroupAsync(name.Trim(), selected.ToList());
+            Nav.NavigateTo($"chats/{group.Id}");
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

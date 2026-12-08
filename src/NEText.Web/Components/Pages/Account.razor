@@ -1,0 +1,134 @@
+@page "/account"
+@inject ApiClient Api
+@inject AuthState Auth
+
+<PageTitle>Account</PageTitle>
+
+<div class="narrow">
+    <h1>Account</h1>
+
+    <p class="text-muted">Email: @Auth.User?.Email</p>
+
+    <section class="mb-4">
+        <h5>Username</h5>
+        <form class="d-flex gap-2" @onsubmit="ChangeUsernameAsync">
+            <input id="username" class="form-control" maxlength="32" @bind="username" @bind:event="oninput" />
+            <button class="btn btn-primary" type="submit"
+                    disabled="@(string.IsNullOrWhiteSpace(username) || username.Trim().ToLowerInvariant() == Auth.User?.Username)">Save</button>
+        </form>
+        <ErrorAlert Message="@usernameError" />
+        @if (usernameNotice is not null)
+        {
+            <div class="alert alert-success py-2 mt-2">@usernameNotice</div>
+        }
+    </section>
+
+    <section class="mb-4">
+        <h5>Password</h5>
+        <form @onsubmit="ChangePasswordAsync">
+            <input id="current-password" class="form-control mb-2" type="password" placeholder="Current password"
+                   @bind="currentPassword" @bind:event="oninput" />
+            <input id="new-password" class="form-control mb-2" type="password" placeholder="New password (at least 8 characters)"
+                   @bind="newPassword" @bind:event="oninput" />
+            <input id="confirm-password" class="form-control mb-2" type="password" placeholder="Repeat new password"
+                   @bind="confirmPassword" @bind:event="oninput" />
+            <ErrorAlert Message="@passwordError" />
+            @if (passwordNotice is not null)
+            {
+                <div class="alert alert-success py-2">@passwordNotice</div>
+            }
+            <button class="btn btn-primary" type="submit"
+                    disabled="@(currentPassword.Length == 0 || newPassword.Length == 0 || confirmPassword.Length == 0)">Change password</button>
+        </form>
+        <p class="text-muted small mt-2">Changing your password logs you out on all other devices.</p>
+    </section>
+
+    <section class="border border-danger rounded p-3">
+        <h5 class="text-danger">Delete account</h5>
+        <p class="small">
+            Your profile, friends and group memberships are removed. Messages you already sent stay visible to others
+            under a "deleted user" name. This can't be undone.
+        </p>
+        <form @onsubmit="DeleteAccountAsync">
+            <input id="delete-password" class="form-control mb-2" type="password" placeholder="Your password"
+                   @bind="deletePassword" @bind:event="oninput" />
+            <div class="form-check mb-2">
+                <input id="delete-confirm" class="form-check-input" type="checkbox" @bind="deleteConfirmed" />
+                <label class="form-check-label" for="delete-confirm">I understand that my account will be deleted permanently.</label>
+            </div>
+            <ErrorAlert Message="@deleteError" />
+            <button class="btn btn-danger" type="submit" disabled="@(!deleteConfirmed || deletePassword.Length == 0)">Delete my account</button>
+        </form>
+    </section>
+</div>
+
+@code {
+    private string username = "";
+    private string? usernameError;
+    private string? usernameNotice;
+
+    private string currentPassword = "";
+    private string newPassword = "";
+    private string confirmPassword = "";
+    private string? passwordError;
+    private string? passwordNotice;
+
+    private string deletePassword = "";
+    private bool deleteConfirmed;
+    private string? deleteError;
+
+    protected override void OnInitialized()
+    {
+        username = Auth.User?.Username ?? "";
+    }
+
+    private async Task ChangeUsernameAsync()
+    {
+        usernameError = null;
+        usernameNotice = null;
+        try
+        {
+            await Api.ChangeUsernameAsync(username.Trim());
+            username = Auth.User?.Username ?? username;
+            usernameNotice = "Username changed.";
+        }
+        catch (ApiException ex)
+        {
+            usernameError = ex.Message;
+        }
+    }
+
+    private async Task ChangePasswordAsync()
+    {
+        passwordError = null;
+        passwordNotice = null;
+        if (newPassword != confirmPassword)
+        {
+            passwordError = "The new passwords don't match.";
+            return;
+        }
+        try
+        {
+            await Api.ChangePasswordAsync(currentPassword, newPassword);
+            currentPassword = newPassword = confirmPassword = "";
+            passwordNotice = "Password changed. Other devices have been logged out.";
+        }
+        catch (ApiException ex)
+        {
+            passwordError = ex.Message;
+        }
+    }
+
+    private async Task DeleteAccountAsync()
+    {
+        deleteError = null;
+        try
+        {
+            await Api.DeleteAccountAsync(deletePassword);
+        }
+        catch (ApiException ex)
+        {
+            deleteError = ex.Message;
+        }
+    }
+}

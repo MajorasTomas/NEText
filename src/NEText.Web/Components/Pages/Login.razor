@@ -1,0 +1,52 @@
+@page "/login"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Log in</PageTitle>
+
+<div class="auth-box">
+    <h1>Log in</h1>
+
+    <form @onsubmit="LogInAsync">
+        <div class="mb-3">
+            <label class="form-label" for="email">Email</label>
+            <input id="email" class="form-control" type="email" @bind="email" @bind:event="oninput" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="password">Password</label>
+            <input id="password" class="form-control" type="password" @bind="password" @bind:event="oninput" />
+        </div>
+
+        <ErrorAlert Message="@error" />
+
+        <button class="btn btn-primary w-100" type="submit" disabled="@busy">Log in</button>
+    </form>
+
+    <p class="mt-3 text-center">No account yet? <a href="register">Register</a></p>
+</div>
+
+@code {
+    private string email = "";
+    private string password = "";
+    private string? error;
+    private bool busy;
+
+    private async Task LogInAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            await Api.LoginAsync(email, password);
+            Nav.NavigateTo("chats");
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

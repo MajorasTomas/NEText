@@ -1,0 +1,107 @@
+﻿@implements IDisposable
+@inject ApiClient Api
+@inject ChatConnection Chat
+
+<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand" href="chats">NEText</a>
+    </div>
+</div>
+
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+    <nav class="nav flex-column">
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="chats">
+                Chats
+                @if (unreadChats > 0)
+                {
+                    <span class="badge rounded-pill bg-primary ms-auto" title="Chats with unread messages">@unreadChats</span>
+                }
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="friends">
+                Friends
+                @if (pendingRequests > 0)
+                {
+                    <span class="badge rounded-pill bg-danger ms-auto" title="Friend requests waiting for you">@pendingRequests</span>
+                }
+            </NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="groups/new">New group</NavLink>
+        </div>
+        <div class="nav-item px-3">
+            <NavLink class="nav-link" href="account">Account</NavLink>
+        </div>
+    </nav>
+</div>
+
+@code {
+    private int unreadChats;
+    private int pendingRequests;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Chat.MessageCreated += OnMessageChanged;
+        Chat.MessageUpdated += OnMessageChanged;
+        Chat.ConversationsChanged += OnConversationsChanged;
+        Chat.FriendsChanged += OnFriendsChanged;
+        Chat.Reconnected += OnReconnected;
+
+        await LoadUnreadChatsAsync();
+        await LoadPendingRequestsAsync();
+    }
+
+    private Task OnMessageChanged(MessageDto message) => RefreshAsync(LoadUnreadChatsAsync);
+
+    private Task OnConversationsChanged() => RefreshAsync(LoadUnreadChatsAsync);
+
+    private Task OnFriendsChanged() => RefreshAsync(LoadPendingRequestsAsync);
+
+    private Task OnReconnected() => RefreshAsync(async () =>
+    {
+        await LoadUnreadChatsAsync();
+        await LoadPendingRequestsAsync();
+    });
+
+    private async Task LoadUnreadChatsAsync()
+    {
+        try
+        {
+            var conversations = await Api.GetConversationsAsync();
+            unreadChats = conversations.Count(conversation => conversation.UnreadCount > 0);
+        }
+        catch (ApiException)
+        {
+        }
+    }
+
+    private async Task LoadPendingRequestsAsync()
+    {
+        try
+        {
+            pendingRequests = (await Api.GetIncomingRequestsAsync()).Count;
+        }
+        catch (ApiException)
+        {
+        }
+    }
+
+    private Task RefreshAsync(Func<Task> load) => InvokeAsync(async () =>
+    {
+        await load();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        Chat.MessageCreated -= OnMessageChanged;
+        Chat.MessageUpdated -= OnMessageChanged;
+        Chat.ConversationsChanged -= OnConversationsChanged;
+        Chat.FriendsChanged -= OnFriendsChanged;
+        Chat.Reconnected -= OnReconnected;
+    }
+}

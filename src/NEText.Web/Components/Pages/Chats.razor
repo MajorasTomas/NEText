@@ -1,0 +1,535 @@
+@page "/chats"
+@page "/chats/{ConversationId:guid}"
+@implements IDisposable
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+@inject ChatConnection Chat
+
+<PageTitle>@(current?.Title ?? "Chats")</PageTitle>
+
+<div class="chat-layout">
+    <aside class="chat-list">
+        <div class="btn-group btn-group-sm w-100 mb-2">
+            <button class="btn @(filter is null ? "btn-primary" : "btn-outline-primary")" @onclick="() => SetFilterAsync(null)">All</button>
+            <button class="btn @(filter == ConversationType.Direct ? "btn-primary" : "btn-outline-primary")" @onclick="() => SetFilterAsync(ConversationType.Direct)">Direct</button>
+            <button class="btn @(filter == ConversationType.Group ? "btn-primary" : "btn-outline-primary")" @onclick="() => SetFilterAsync(ConversationType.Group)">Groups</button>
+        </div>
+
+        @if (conversations.Count == 0)
+        {
+            <p class="text-muted small">No conversations yet. Message a friend from <a href="friends">Friends</a> or create a <a href="groups/new">group</a>.</p>
+        }
+
+        @foreach (var conversation in conversations)
+        {
+            <div class="chat-list-item @(conversation.Id == ConversationId ? "active" : "")" @onclick="() => Open(conversation.Id)">
+                <div class="d-flex justify-content-between align-items-center">
+                    <strong class="text-truncate">@conversation.Title</strong>
+                    <span class="text-nowrap">
+                        @if (conversation.Type == ConversationType.Group)
+                        {
+                            <span class="badge text-bg-light border me-1">group</span>
+                        }
+                        @if (conversation.UnreadCount > 0)
+                        {
+                            <span class="badge text-bg-primary">@conversation.UnreadCount</span>
+                        }
+                    </span>
+                </div>
+                <div class="chat-preview">@Preview(conversation)</div>
+            </div>
+        }
+    </aside>
+
+    <section class="chat-main">
+        <ErrorAlert Message="@error" />
+
+        @if (current is null)
+        {
+            <p class="text-muted mt-3">Select a conversation on the left.</p>
+        }
+        else
+        {
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h4 class="m-0">@current.Title</h4>
+                @if (current.Type == ConversationType.Group)
+                {
+                    <a class="btn btn-sm btn-outline-secondary" href="groups/@current.Id">Group info · @current.MemberCount members</a>
+                }
+            </div>
+
+            <div class="messages">
+                @foreach (var message in Enumerable.Reverse(messages))
+                {
+                    var mine = message.SenderId == Auth.User?.Id;
+                    <div class="message @(mine ? "mine" : "") @(message.IsDeleted ? "deleted" : "")">
+                        @if (!mine && current.Type == ConversationType.Group)
+                        {
+                            <div class="message-sender">@message.SenderUsername</div>
+                        }
+
+                        @if (editingId == message.Id)
+                        {
+                            <form class="d-flex gap-1" @onsubmit="SaveEditAsync">
+                                <input class="form-control form-control-sm" @bind="editText" @bind:event="oninput" />
+                                <button class="btn btn-sm btn-primary" type="submit">Save</button>
+                                <button class="btn btn-sm btn-light" type="button" @onclick="() => editingId = null">Cancel</button>
+                            </form>
+                        }
+                        else
+                        {
+                            @if (message.Attachments.Count > 0)
+                            {
+                                <div class="message-images">
+                                    @foreach (var image in message.Attachments)
+                                    {
+                                        <button type="button" class="image-thumb" title="@image.FileName" @onclick="() => OpenImage(image)">
+                                            <img src="@Api.AbsoluteUrl(image.ThumbnailUrl)" alt="@image.FileName" loading="lazy"
+                                                 style="aspect-ratio: @image.Width / @image.Height" />
+                                        </button>
+                                    }
+                                </div>
+                            }
+                            @if (message.IsDeleted || !string.IsNullOrEmpty(message.Text))
+                            {
+                                <div class="message-text">@(message.IsDeleted ? "message deleted" : message.Text)</div>
+                            }
+                        }
+
+                        <div class="message-meta">
+                            @message.SentAtUtc.ToLocalTime().ToString("g")
+                            @if (message.EditedAtUtc is not null && !message.IsDeleted)
+                            {
+                                <span> · edited</span>
+                            }
+                            @if (mine && !message.IsDeleted && editingId != message.Id)
+                            {
+                                <button class="btn btn-link message-action" @onclick="() => StartEdit(message)">edit</button>
+                                <button class="btn btn-link message-action text-danger" @onclick="() => DeleteAsync(message)">delete</button>
+                            }
+                        </div>
+                    </div>
+                }
+
+                @if (hasOlder)
+                {
+                    <button class="btn btn-sm btn-link align-self-center" @onclick="LoadOlderAsync">Load older messages</button>
+                }
+                @if (messages.Count == 0)
+                {
+                    <p class="text-muted align-self-center">No messages yet. Say hi!</p>
+                }
+            </div>
+
+            @if (pendingImages.Count > 0)
+            {
+                <div class="pending-images mt-2">
+                    @foreach (var image in pendingImages)
+                    {
+                        <div class="pending-image">
+                            <img src="@image.PreviewUrl" alt="@image.Upload.FileName" title="@image.Upload.FileName" />
+                            <button type="button" class="btn-close" aria-label="Remove image" disabled="@sending"
+                                    @onclick="() => pendingImages.Remove(image)"></button>
+                        </div>
+                    }
+                </div>
+            }
+
+            <form class="d-flex gap-2 mt-2" @onsubmit="SendAsync">
+                <InputFile @key="fileInputKey" id="image-input" class="d-none" multiple
+                           accept="image/jpeg,image/png,image/gif,image/webp" OnChange="OnImagesSelectedAsync" />
+                <label for="image-input" class="btn btn-outline-secondary @(sending ? "disabled" : "")" title="Attach images" aria-label="Attach images">
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                        <path d="M4.5 3a2.5 2.5 0 0 1 5 0v9a1.5 1.5 0 0 1-3 0V5a.5.5 0 0 1 1 0v7a.5.5 0 0 0 1 0V3a1.5 1.5 0 1 0-3 0v9a2.5 2.5 0 0 0 5 0V5a.5.5 0 0 1 1 0v7a3.5 3.5 0 1 1-7 0z" />
+                    </svg>
+                </label>
+                <input class="form-control" placeholder="Write a message…" maxlength="4000" @bind="draft" @bind:event="oninput" />
+                <button class="btn btn-primary" type="submit"
+                        disabled="@(sending || (string.IsNullOrWhiteSpace(draft) && pendingImages.Count == 0))">
+                    @(sending ? "Sending…" : "Send")
+                </button>
+            </form>
+        }
+    </section>
+</div>
+
+@if (openImage is not null)
+{
+    <div class="image-viewer" tabindex="-1" @ref="imageViewer" @onclick="CloseImage" @onkeydown="OnImageViewerKeyDown">
+        <button type="button" class="btn-close btn-close-white image-viewer-close" aria-label="Close" @onclick="CloseImage"></button>
+        <img src="@Api.AbsoluteUrl(openImage.Url)" alt="@openImage.FileName" />
+    </div>
+}
+
+@code {
+    private const int PageSize = 50;
+
+    [Parameter] public Guid? ConversationId { get; set; }
+
+    private List<ConversationDto> conversations = new();
+    private ConversationDto? current;
+    private List<MessageDto> messages = new();
+    private ConversationType? filter;
+    private bool hasOlder;
+    private string draft = "";
+    private List<PendingImage> pendingImages = new();
+    private int fileInputKey;
+    private bool sending;
+    private Guid? editingId;
+    private string editText = "";
+    private string? error;
+
+    private Guid? openedConversationId;
+    private bool refreshing;
+
+    private AttachmentDto? openImage;
+    private ElementReference imageViewer;
+    private bool focusImageViewer;
+
+    protected override async Task OnInitializedAsync()
+    {
+        Chat.MessageCreated += OnMessageCreated;
+        Chat.MessageUpdated += OnMessageUpdated;
+        Chat.ConversationsChanged += OnConversationsChanged;
+        Chat.Reconnected += OnReconnected;
+
+        await RunAsync(LoadConversationsAsync);
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (focusImageViewer && openImage is not null)
+        {
+            focusImageViewer = false;
+            await imageViewer.FocusAsync();
+        }
+    }
+
+    private void OpenImage(AttachmentDto image)
+    {
+        openImage = image;
+        focusImageViewer = true;
+    }
+
+    private void CloseImage() => openImage = null;
+
+    private void OnImageViewerKeyDown(KeyboardEventArgs e)
+    {
+        if (e.Key == "Escape")
+        {
+            CloseImage();
+        }
+    }
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (ConversationId == openedConversationId)
+        {
+            return;
+        }
+
+        openedConversationId = ConversationId;
+        current = null;
+        messages = new();
+        hasOlder = false;
+        editingId = null;
+        draft = "";
+
+        if (ConversationId is Guid id)
+        {
+            await RunAsync(async () =>
+            {
+                current = await Api.GetConversationAsync(id);
+                var newestFirst = await Api.GetMessagesAsync(id, limit: PageSize);
+                Merge(newestFirst);
+                hasOlder = newestFirst.Count == PageSize;
+                await MarkAsReadIfUnreadAsync();
+            });
+        }
+    }
+
+    private Task OnMessageCreated(MessageDto message) => InvokeAsync(async () =>
+    {
+        try
+        {
+            if (current?.Id == message.ConversationId)
+            {
+                Merge([message]);
+                if (message.SenderId != Auth.User?.Id)
+                {
+                    await Api.MarkAsReadAsync(message.ConversationId);
+                }
+            }
+            await LoadConversationsAsync();
+        }
+        catch (ApiException)
+        {
+        }
+        StateHasChanged();
+    });
+
+    private Task OnMessageUpdated(MessageDto message) => InvokeAsync(async () =>
+    {
+        try
+        {
+            if (current?.Id == message.ConversationId)
+            {
+                Merge([message]);
+            }
+            await LoadConversationsAsync();
+        }
+        catch (ApiException)
+        {
+        }
+        StateHasChanged();
+    });
+
+    private Task OnConversationsChanged() => InvokeAsync(async () =>
+    {
+        try
+        {
+            await LoadConversationsAsync();
+            if (current is not null)
+            {
+                current = await Api.GetConversationAsync(current.Id);
+            }
+        }
+        catch (ApiException ex) when (ex.StatusCode == StatusCodes.Status404NotFound)
+        {
+            current = null;
+            messages = new();
+            error = "You are no longer part of that conversation.";
+        }
+        catch (ApiException)
+        {
+        }
+        StateHasChanged();
+    });
+
+    private Task OnReconnected() => InvokeAsync(RefreshAsync);
+
+    private async Task RefreshAsync()
+    {
+        if (refreshing || !Auth.IsLoggedIn)
+        {
+            return;
+        }
+
+        refreshing = true;
+        try
+        {
+            await LoadConversationsAsync();
+            if (current is not null)
+            {
+                Merge(await Api.GetMessagesAsync(current.Id, limit: PageSize));
+                current = await Api.GetConversationAsync(current.Id);
+                await MarkAsReadIfUnreadAsync();
+            }
+        }
+        catch (ApiException ex) when (ex.StatusCode == StatusCodes.Status404NotFound)
+        {
+            current = null;
+            messages = new();
+        }
+        catch (ApiException)
+        {
+        }
+        finally
+        {
+            refreshing = false;
+        }
+
+        StateHasChanged();
+    }
+
+    private async Task MarkAsReadIfUnreadAsync()
+    {
+        if (current is { UnreadCount: > 0 })
+        {
+            await Api.MarkAsReadAsync(current.Id);
+            current = current with { UnreadCount = 0 };
+            await LoadConversationsAsync();
+        }
+    }
+
+    private async Task LoadConversationsAsync()
+    {
+        conversations = await Api.GetConversationsAsync(filter);
+    }
+
+    private Task SetFilterAsync(ConversationType? type)
+    {
+        filter = type;
+        return RunAsync(LoadConversationsAsync);
+    }
+
+    private void Open(Guid conversationId) => Nav.NavigateTo($"chats/{conversationId}");
+
+    private async Task SendAsync()
+    {
+        if (current is null || sending || (string.IsNullOrWhiteSpace(draft) && pendingImages.Count == 0))
+        {
+            return;
+        }
+
+        var conversationId = current.Id;
+        var text = draft;
+        var images = pendingImages.Select(image => image.Upload).ToList();
+        sending = true;
+        try
+        {
+            await RunAsync(async () =>
+            {
+                var sent = images.Count > 0
+                    ? await Api.SendImagesAsync(conversationId, text, images)
+                    : await Api.SendMessageAsync(conversationId, text);
+                draft = "";
+                pendingImages = new();
+                Merge([sent]);
+                await LoadConversationsAsync();
+            });
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+
+    private async Task OnImagesSelectedAsync(InputFileChangeEventArgs e)
+    {
+        error = null;
+
+        var room = ApiClient.MaxImagesPerMessage - pendingImages.Count;
+        var files = e.GetMultipleFiles(maximumFileCount: 50);
+        if (files.Count > room)
+        {
+            error = $"You can attach at most {ApiClient.MaxImagesPerMessage} images per message.";
+            files = files.Take(Math.Max(room, 0)).ToList();
+        }
+
+        foreach (var file in files)
+        {
+            if (!file.ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase))
+            {
+                error = $"'{file.Name}' is not an image.";
+                continue;
+            }
+            if (file.Size > ApiClient.MaxImageBytes)
+            {
+                error = $"'{file.Name}' is larger than {ApiClient.MaxImageBytes / 1024 / 1024} MB.";
+                continue;
+            }
+
+            try
+            {
+                var content = await ReadAllAsync(file);
+                var preview = await ReadAllAsync(await file.RequestImageFileAsync("image/png", 160, 160));
+                pendingImages.Add(new PendingImage(
+                    new ImageUpload(file.Name, file.ContentType, content),
+                    $"data:image/png;base64,{Convert.ToBase64String(preview)}"));
+            }
+            catch (Exception)
+            {
+                error = $"'{file.Name}' could not be read as an image.";
+            }
+        }
+
+        fileInputKey++;
+    }
+
+    private static async Task<byte[]> ReadAllAsync(IBrowserFile file)
+    {
+        await using var stream = file.OpenReadStream(ApiClient.MaxImageBytes);
+        using var buffer = new MemoryStream();
+        await stream.CopyToAsync(buffer);
+        return buffer.ToArray();
+    }
+
+    private Task LoadOlderAsync()
+    {
+        if (current is null || messages.Count == 0)
+        {
+            return Task.CompletedTask;
+        }
+
+        var conversationId = current.Id;
+        var oldestId = messages[0].Id;
+        return RunAsync(async () =>
+        {
+            var older = await Api.GetMessagesAsync(conversationId, before: oldestId, limit: PageSize);
+            Merge(older);
+            hasOlder = older.Count == PageSize;
+        });
+    }
+
+    private void StartEdit(MessageDto message)
+    {
+        editingId = message.Id;
+        editText = message.Text ?? "";
+    }
+
+    private Task SaveEditAsync()
+    {
+        if (editingId is not Guid messageId)
+        {
+            return Task.CompletedTask;
+        }
+
+        var text = editText;
+        return RunAsync(async () =>
+        {
+            Merge([await Api.EditMessageAsync(messageId, text)]);
+            editingId = null;
+        });
+    }
+
+    private Task DeleteAsync(MessageDto message) => RunAsync(async () =>
+    {
+        await Api.DeleteMessageAsync(message.Id);
+        Merge([message with { IsDeleted = true, Text = null, Attachments = [] }]);
+        await LoadConversationsAsync();
+    });
+
+    private void Merge(IEnumerable<MessageDto> incoming)
+    {
+        var byId = messages.ToDictionary(message => message.Id);
+        foreach (var message in incoming)
+        {
+            byId[message.Id] = message;
+        }
+        messages = byId.Values.OrderBy(message => message.SentAtUtc).ToList();
+    }
+
+    private static string Preview(ConversationDto conversation) => conversation.LastMessage switch
+    {
+        null => "No messages yet",
+        { IsDeleted: true } => "message deleted",
+        { Text: null or "", Attachments.Count: 1 } last => $"{last.SenderUsername}: Photo",
+        { Text: null or "", Attachments.Count: > 1 } last => $"{last.SenderUsername}: {last.Attachments.Count} photos",
+        var last => $"{last.SenderUsername}: {last.Text}"
+    };
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        error = null;
+        try
+        {
+            await action();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    public void Dispose()
+    {
+        Chat.MessageCreated -= OnMessageCreated;
+        Chat.MessageUpdated -= OnMessageUpdated;
+        Chat.ConversationsChanged -= OnConversationsChanged;
+        Chat.Reconnected -= OnReconnected;
+    }
+
+    private record PendingImage(ImageUpload Upload, string PreviewUrl);
+}

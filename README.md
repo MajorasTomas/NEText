@@ -20,7 +20,12 @@ dotnet ef database update --project src/NEText.Api
 
 # 3. Run the API -> http://localhost:5180
 dotnet run --project src/NEText.Api
+
+# 4. In a second terminal, run the website -> http://localhost:5200
+dotnet run --project src/NEText.Web
 ```
+
+The website (`src/NEText.Web`) is a Blazor Server app that talks to the API. The API address is set in `src/NEText.Web/appsettings.json` (`Api:BaseUrl`). New messages, edits and group changes arrive instantly over a SignalR connection to the API (`Services/ChatConnection.cs`); the dot in the top bar shows whether it is live. After a dropped connection reconnects, the chat page reloads its data once so nothing is missed.
 
 API documentation (Development only): http://localhost:5180/swagger lists every endpoint and lets you try them. Log in with `POST /api/auth/login`, copy the `accessToken`, click **Authorize** and paste it to call the protected endpoints. The raw OpenAPI document is at http://localhost:5180/openapi/v1.json.
 

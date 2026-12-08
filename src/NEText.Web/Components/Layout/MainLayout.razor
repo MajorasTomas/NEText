@@ -1,0 +1,151 @@
+﻿@using Microsoft.AspNetCore.Components.Server.ProtectedBrowserStorage
+@inherits LayoutComponentBase
+@implements IDisposable
+@inject AuthState Auth
+@inject NavigationManager Nav
+@inject ProtectedLocalStorage Storage
+@inject ChatConnection Chat
+@inject SessionManager Sessions
+
+<div class="page">
+    @if (Auth.IsLoggedIn)
+    {
+        <div class="sidebar">
+            <NavMenu />
+        </div>
+    }
+
+    <main>
+        <div class="top-row px-4">
+            @if (Auth.IsLoggedIn)
+            {
+                <span class="live-status me-auto" title="Real-time connection to the API">
+                    <span class="live-dot @(Chat.IsLive ? "on" : "off")"></span>
+                    @(Chat.IsLive ? "live" : "connecting…")
+                </span>
+                <span>Logged in as <a href="account" class="fw-bold">@Auth.User!.Username</a></span>
+                <button class="btn btn-link" @onclick="Sessions.LogOutAsync">Log out</button>
+            }
+            else
+            {
+                <strong class="me-auto">NEText</strong>
+            }
+        </div>
+
+        <article class="content px-4">
+            @if (!restored)
+            {
+                <p class="text-muted">Loading…</p>
+            }
+            else if (Auth.IsLoggedIn || IsPublicPage)
+            {
+                @Body
+            }
+        </article>
+    </main>
+</div>
+
+<div id="blazor-error-ui" data-nosnippet>
+    An unhandled error has occurred.
+    <a href="." class="reload">Reload</a>
+    <span class="dismiss">&times;</span>
+</div>
+
+@code {
+    private const string StorageKey = SessionManager.StorageKey;
+    private static readonly string[] PublicPages = ["login", "register"];
+
+    private bool restored;
+
+    private bool IsPublicPage =>
+        PublicPages.Contains(Nav.ToBaseRelativePath(Nav.Uri).Split('?')[0].ToLowerInvariant());
+
+    protected override void OnInitialized()
+    {
+        Auth.Changed += OnAuthChanged;
+        Nav.LocationChanged += OnLocationChanged;
+        Chat.StatusChanged += OnChatStatusChanged;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender)
+        {
+            return;
+        }
+
+        if (!Auth.IsLoggedIn)
+        {
+            try
+            {
+                var saved = await Storage.GetAsync<LoginResponse>(StorageKey);
+                if (saved.Success && saved.Value is { } session
+                    && !string.IsNullOrEmpty(session.RefreshToken)
+                    && session.RefreshTokenExpiresAtUtc > DateTime.UtcNow)
+                {
+                    Auth.SignIn(session);
+                }
+            }
+            catch (Exception)
+            {
+                await Storage.DeleteAsync(StorageKey);
+            }
+        }
+
+        restored = true;
+        RedirectIfLoggedOut();
+        StateHasChanged();
+
+        if (Auth.IsLoggedIn)
+        {
+            await Chat.StartAsync();
+        }
+    }
+
+    private void RedirectIfLoggedOut()
+    {
+        if (restored && !Auth.IsLoggedIn && !IsPublicPage)
+        {
+            Nav.NavigateTo("login");
+        }
+    }
+
+    private void OnAuthChanged() => InvokeAsync(async () =>
+    {
+        if (Auth.Session is { } session)
+        {
+            await Storage.SetAsync(StorageKey, session);
+        }
+        else
+        {
+            await Storage.DeleteAsync(StorageKey);
+        }
+
+        RedirectIfLoggedOut();
+        StateHasChanged();
+
+        if (Auth.IsLoggedIn)
+        {
+            await Chat.StartAsync();
+        }
+        else
+        {
+            await Chat.StopAsync();
+        }
+    });
+
+    private void OnChatStatusChanged() => InvokeAsync(StateHasChanged);
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e) => InvokeAsync(() =>
+    {
+        RedirectIfLoggedOut();
+        StateHasChanged();
+    });
+
+    public void Dispose()
+    {
+        Auth.Changed -= OnAuthChanged;
+        Nav.LocationChanged -= OnLocationChanged;
+        Chat.StatusChanged -= OnChatStatusChanged;
+    }
+}

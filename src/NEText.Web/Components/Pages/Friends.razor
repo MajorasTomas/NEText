@@ -1,0 +1,238 @@
+@page "/friends"
+@implements IDisposable
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+@inject ChatConnection Chat
+
+<PageTitle>Friends</PageTitle>
+
+<h1>Friends</h1>
+
+<ErrorAlert Message="@error" />
+@if (notice is not null)
+{
+    <div class="alert alert-success py-2">@notice</div>
+}
+
+<div class="row g-4">
+    <div class="col-lg-6">
+        <h5>Find people</h5>
+        <form class="d-flex gap-2 mb-2" @onsubmit="SearchAsync">
+            <input class="form-control" placeholder="Username (at least 2 characters)" @bind="query" @bind:event="oninput" />
+            <button class="btn btn-outline-primary" type="submit" disabled="@(query.Trim().Length < 2)">Search</button>
+        </form>
+        @if (results is not null)
+        {
+            @if (results.Count == 0)
+            {
+                <p class="text-muted small">Nobody found.</p>
+            }
+            <ul class="list-group mb-4">
+                @foreach (var user in results)
+                {
+                    <li class="list-group-item d-flex justify-content-between align-items-center">
+                        @user.Username
+                        <span>
+                            <button class="btn btn-sm btn-primary" @onclick="() => SendRequestAsync(user)">Add friend</button>
+                            <button class="btn btn-sm btn-outline-dark" @onclick="() => BlockAsync(user.Id, user.Username)">Block</button>
+                        </span>
+                    </li>
+                }
+            </ul>
+        }
+
+        <h5>Requests to me</h5>
+        @if (incoming.Count == 0)
+        {
+            <p class="text-muted small">No pending requests.</p>
+        }
+        <ul class="list-group mb-4">
+            @foreach (var request in incoming)
+            {
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    @request.From.Username
+                    <span>
+                        <button class="btn btn-sm btn-success" @onclick="() => AcceptAsync(request)">Accept</button>
+                        <button class="btn btn-sm btn-outline-secondary" @onclick="() => DeclineAsync(request)">Decline</button>
+                    </span>
+                </li>
+            }
+        </ul>
+
+        <h5>Requests I sent</h5>
+        @if (outgoing.Count == 0)
+        {
+            <p class="text-muted small">No pending requests.</p>
+        }
+        <ul class="list-group">
+            @foreach (var request in outgoing)
+            {
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    @request.To.Username
+                    <button class="btn btn-sm btn-outline-danger" @onclick="() => CancelAsync(request)">Cancel</button>
+                </li>
+            }
+        </ul>
+    </div>
+
+    <div class="col-lg-6">
+        <h5>My friends</h5>
+        @if (friends.Count == 0)
+        {
+            <p class="text-muted small">No friends yet. Search for someone and send a request.</p>
+        }
+        <ul class="list-group">
+            @foreach (var friend in friends)
+            {
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <span>
+                        @friend.Username
+                        <span class="text-muted small ms-2">since @friend.FriendsSinceUtc.ToLocalTime().ToString("d")</span>
+                    </span>
+                    <span>
+                        <button class="btn btn-sm btn-primary" @onclick="() => MessageAsync(friend)">Message</button>
+                        <button class="btn btn-sm btn-outline-danger" @onclick="() => RemoveAsync(friend)">Remove</button>
+                        <button class="btn btn-sm btn-outline-dark" @onclick="() => BlockAsync(friend.UserId, friend.Username)">Block</button>
+                    </span>
+                </li>
+            }
+        </ul>
+
+        <h5 class="mt-4">Blocked</h5>
+        @if (blocked.Count == 0)
+        {
+            <p class="text-muted small">You haven't blocked anyone.</p>
+        }
+        <ul class="list-group">
+            @foreach (var entry in blocked)
+            {
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <span>
+                        @entry.User.Username
+                        <span class="text-muted small ms-2">since @entry.BlockedAtUtc.ToLocalTime().ToString("d")</span>
+                    </span>
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="() => UnblockAsync(entry)">Unblock</button>
+                </li>
+            }
+        </ul>
+    </div>
+</div>
+
+@code {
+    private string query = "";
+    private List<UserDto>? results;
+    private List<FriendRequestDto> incoming = new();
+    private List<FriendRequestDto> outgoing = new();
+    private List<FriendDto> friends = new();
+    private List<BlockedUserDto> blocked = new();
+    private string? error;
+    private string? notice;
+
+    protected override Task OnInitializedAsync()
+    {
+        Chat.FriendsChanged += OnFriendsChanged;
+        Chat.Reconnected += OnFriendsChanged;
+        return RunAsync(ReloadAsync);
+    }
+
+    private Task OnFriendsChanged() => InvokeAsync(async () =>
+    {
+        try
+        {
+            await ReloadAsync();
+        }
+        catch (ApiException)
+        {
+        }
+        StateHasChanged();
+    });
+
+    private async Task ReloadAsync()
+    {
+        incoming = await Api.GetIncomingRequestsAsync();
+        outgoing = await Api.GetOutgoingRequestsAsync();
+        friends = await Api.GetFriendsAsync();
+        blocked = await Api.GetBlockedUsersAsync();
+    }
+
+    private Task SearchAsync() => RunAsync(async () =>
+    {
+        var found = await Api.SearchUsersAsync(query.Trim());
+        results = found.Where(user => user.Id != Auth.User?.Id).ToList();
+    });
+
+    private Task SendRequestAsync(UserDto user) => RunAsync(async () =>
+    {
+        await Api.SendFriendRequestAsync(user.Id);
+        await ReloadAsync();
+        notice = $"Friend request sent to {user.Username}.";
+    });
+
+    private Task AcceptAsync(FriendRequestDto request) => RunAsync(async () =>
+    {
+        await Api.AcceptRequestAsync(request.Id);
+        await ReloadAsync();
+        notice = $"You and {request.From.Username} are now friends.";
+    });
+
+    private Task DeclineAsync(FriendRequestDto request) => RunAsync(async () =>
+    {
+        await Api.DeclineRequestAsync(request.Id);
+        await ReloadAsync();
+    });
+
+    private Task CancelAsync(FriendRequestDto request) => RunAsync(async () =>
+    {
+        await Api.CancelRequestAsync(request.Id);
+        await ReloadAsync();
+    });
+
+    private Task RemoveAsync(FriendDto friend) => RunAsync(async () =>
+    {
+        await Api.RemoveFriendAsync(friend.UserId);
+        await ReloadAsync();
+        notice = $"{friend.Username} was removed from your friends.";
+    });
+
+    private Task BlockAsync(Guid userId, string username) => RunAsync(async () =>
+    {
+        await Api.BlockUserAsync(userId);
+        results = results?.Where(user => user.Id != userId).ToList();
+        await ReloadAsync();
+        notice = $"{username} is blocked. They can't find you or send you friend requests.";
+    });
+
+    private Task UnblockAsync(BlockedUserDto entry) => RunAsync(async () =>
+    {
+        await Api.UnblockUserAsync(entry.User.Id);
+        await ReloadAsync();
+        notice = $"{entry.User.Username} is unblocked.";
+    });
+
+    private Task MessageAsync(FriendDto friend) => RunAsync(async () =>
+    {
+        var conversation = await Api.StartDirectConversationAsync(friend.UserId);
+        Nav.NavigateTo($"chats/{conversation.Id}");
+    });
+
+    public void Dispose()
+    {
+        Chat.FriendsChanged -= OnFriendsChanged;
+        Chat.Reconnected -= OnFriendsChanged;
+    }
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        error = null;
+        notice = null;
+        try
+        {
+            await action();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+}

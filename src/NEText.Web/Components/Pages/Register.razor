@@ -1,0 +1,60 @@
+@page "/register"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>Register</PageTitle>
+
+<div class="auth-box">
+    <h1>Register</h1>
+
+    <form @onsubmit="RegisterAsync">
+        <div class="mb-3">
+            <label class="form-label" for="email">Email</label>
+            <input id="email" class="form-control" type="email" @bind="email" @bind:event="oninput" />
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="username">Username</label>
+            <input id="username" class="form-control" @bind="username" @bind:event="oninput" />
+            <div class="form-text">3–32 characters: letters, digits, "_" and "."</div>
+        </div>
+        <div class="mb-3">
+            <label class="form-label" for="password">Password</label>
+            <input id="password" class="form-control" type="password" @bind="password" @bind:event="oninput" />
+            <div class="form-text">At least 8 characters</div>
+        </div>
+
+        <ErrorAlert Message="@error" />
+
+        <button class="btn btn-primary w-100" type="submit" disabled="@busy">Create account</button>
+    </form>
+
+    <p class="mt-3 text-center">Already registered? <a href="login">Log in</a></p>
+</div>
+
+@code {
+    private string email = "";
+    private string username = "";
+    private string password = "";
+    private string? error;
+    private bool busy;
+
+    private async Task RegisterAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            await Api.RegisterAsync(email, username, password);
+            await Api.LoginAsync(email, password);
+            Nav.NavigateTo("chats");
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

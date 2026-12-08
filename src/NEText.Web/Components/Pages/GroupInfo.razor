@@ -1,0 +1,236 @@
+@page "/groups/{GroupId:guid}"
+@implements IDisposable
+@inject ApiClient Api
+@inject AuthState Auth
+@inject NavigationManager Nav
+@inject ChatConnection Chat
+
+<PageTitle>@(group?.Title ?? "Group")</PageTitle>
+
+<div class="narrow">
+    <a href="chats/@GroupId">← Back to chat</a>
+
+    <ErrorAlert Message="@error" />
+    @if (notice is not null)
+    {
+        <div class="alert alert-success py-2 mt-2">@notice</div>
+    }
+
+    @if (group is not null && me is not null)
+    {
+        <h1 class="mt-2">@group.Title</h1>
+        <p class="text-muted">@group.MemberCount members · you are @(me.Role == ParticipantRole.Admin ? "an admin" : "a member")</p>
+
+        @if (IsAdmin)
+        {
+            <h5>Rename group</h5>
+            <form class="d-flex gap-2 mb-4" @onsubmit="RenameAsync">
+                <input class="form-control" maxlength="64" @bind="newName" @bind:event="oninput" />
+                <button class="btn btn-outline-primary" type="submit" disabled="@string.IsNullOrWhiteSpace(newName)">Save</button>
+            </form>
+        }
+
+        <h5>My nickname in this group</h5>
+        <form class="d-flex gap-2 mb-4" @onsubmit="SaveNicknameAsync">
+            <input class="form-control" maxlength="32" placeholder="Leave empty to use your username" @bind="nickname" @bind:event="oninput" />
+            <button class="btn btn-outline-primary" type="submit">Save</button>
+        </form>
+
+        <h5>Members</h5>
+        <ul class="list-group mb-3">
+            @foreach (var member in members)
+            {
+                var isMe = member.User.Id == Auth.User?.Id;
+                <li class="list-group-item d-flex justify-content-between align-items-center">
+                    <span>
+                        @member.User.Username
+                        @if (member.Nickname is not null)
+                        {
+                            <span class="text-muted ms-1">(@member.Nickname)</span>
+                        }
+                        @if (member.Role == ParticipantRole.Admin)
+                        {
+                            <span class="badge text-bg-warning ms-1">admin</span>
+                        }
+                        @if (isMe)
+                        {
+                            <span class="badge text-bg-light border ms-1">you</span>
+                        }
+                    </span>
+                    @if (IsAdmin && !isMe)
+                    {
+                        <span>
+                            @if (member.Role == ParticipantRole.Admin)
+                            {
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => ChangeRoleAsync(member, ParticipantRole.Member)">Make member</button>
+                            }
+                            else
+                            {
+                                <button class="btn btn-sm btn-outline-secondary" @onclick="() => ChangeRoleAsync(member, ParticipantRole.Admin)">Make admin</button>
+                            }
+                            <button class="btn btn-sm btn-outline-danger" @onclick="() => RemoveAsync(member)">Remove</button>
+                        </span>
+                    }
+                </li>
+            }
+        </ul>
+
+        @if (IsAdmin)
+        {
+            <h5>Add a friend</h5>
+            @if (addableFriends.Count == 0)
+            {
+                <p class="text-muted small">All your friends are already in this group.</p>
+            }
+            else
+            {
+                <form class="d-flex gap-2 mb-4" @onsubmit="AddMemberAsync">
+                    <select class="form-select" @bind="addUserId">
+                        <option value="">Choose a friend…</option>
+                        @foreach (var friend in addableFriends)
+                        {
+                            <option value="@friend.UserId">@friend.Username</option>
+                        }
+                    </select>
+                    <button class="btn btn-primary" type="submit" disabled="@string.IsNullOrEmpty(addUserId)">Add</button>
+                </form>
+            }
+        }
+
+        <div class="d-flex gap-2 mt-4">
+            <button class="btn btn-outline-danger" @onclick="LeaveAsync">Leave group</button>
+            @if (IsAdmin)
+            {
+                <button class="btn btn-danger" @onclick="DeleteAsync">Delete group</button>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public Guid GroupId { get; set; }
+
+    private ConversationDto? group;
+    private List<GroupMemberDto> members = new();
+    private GroupMemberDto? me;
+    private List<FriendDto> addableFriends = new();
+    private string newName = "";
+    private string nickname = "";
+    private string addUserId = "";
+    private string? error;
+    private string? notice;
+
+    private bool IsAdmin => me?.Role == ParticipantRole.Admin;
+
+    protected override void OnInitialized()
+    {
+        Chat.ConversationsChanged += OnConversationsChanged;
+        Chat.FriendsChanged += OnConversationsChanged;
+    }
+
+    private Task OnConversationsChanged() => InvokeAsync(async () =>
+    {
+        try
+        {
+            await ReloadAsync();
+        }
+        catch (ApiException ex) when (ex.StatusCode == StatusCodes.Status404NotFound)
+        {
+            Nav.NavigateTo("chats");
+            return;
+        }
+        catch (ApiException)
+        {
+        }
+        StateHasChanged();
+    });
+
+    protected override Task OnParametersSetAsync() => RunAsync(async () =>
+    {
+        await ReloadAsync();
+        newName = group?.Name ?? "";
+        nickname = me?.Nickname ?? "";
+    });
+
+    private async Task ReloadAsync()
+    {
+        group = await Api.GetConversationAsync(GroupId);
+        members = await Api.GetGroupMembersAsync(GroupId);
+        me = members.FirstOrDefault(member => member.User.Id == Auth.User?.Id);
+
+        var memberIds = members.Select(member => member.User.Id).ToHashSet();
+        var friends = await Api.GetFriendsAsync();
+        addableFriends = friends.Where(friend => !memberIds.Contains(friend.UserId)).ToList();
+    }
+
+    private Task RenameAsync() => RunAsync(async () =>
+    {
+        await Api.RenameGroupAsync(GroupId, newName.Trim());
+        await ReloadAsync();
+        notice = "Group renamed.";
+    });
+
+    private Task SaveNicknameAsync() => RunAsync(async () =>
+    {
+        await Api.SetMyNicknameAsync(GroupId, string.IsNullOrWhiteSpace(nickname) ? null : nickname.Trim());
+        await ReloadAsync();
+        notice = "Nickname saved.";
+    });
+
+    private Task ChangeRoleAsync(GroupMemberDto member, ParticipantRole role) => RunAsync(async () =>
+    {
+        await Api.ChangeRoleAsync(GroupId, member.User.Id, role);
+        await ReloadAsync();
+    });
+
+    private Task RemoveAsync(GroupMemberDto member) => RunAsync(async () =>
+    {
+        await Api.RemoveGroupMemberAsync(GroupId, member.User.Id);
+        await ReloadAsync();
+        notice = $"{member.User.Username} was removed.";
+    });
+
+    private Task AddMemberAsync() => RunAsync(async () =>
+    {
+        if (!Guid.TryParse(addUserId, out var userId))
+        {
+            return;
+        }
+        await Api.AddGroupMemberAsync(GroupId, userId);
+        addUserId = "";
+        await ReloadAsync();
+        notice = "Member added.";
+    });
+
+    private Task LeaveAsync() => RunAsync(async () =>
+    {
+        await Api.LeaveGroupAsync(GroupId);
+        Nav.NavigateTo("chats");
+    });
+
+    private Task DeleteAsync() => RunAsync(async () =>
+    {
+        await Api.DeleteGroupAsync(GroupId);
+        Nav.NavigateTo("chats");
+    });
+
+    private async Task RunAsync(Func<Task> action)
+    {
+        error = null;
+        notice = null;
+        try
+        {
+            await action();
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    public void Dispose()
+    {
+        Chat.ConversationsChanged -= OnConversationsChanged;
+        Chat.FriendsChanged -= OnConversationsChanged;
+    }
+}
