@@ -49,6 +49,16 @@ Each message returns its `attachments` with a `url` and `thumbnailUrl`. These ar
 
 In Postman, run Send images, pick a file for the `images` key, then Get image shows the stored picture.
 
+## Files
+
+`POST /api/conversations/{id}/messages/files` takes 1-5 files in `files` (max 25 MB each). Only document and archive types are accepted (PDF, Office/OpenDocument, TXT, CSV, MD, JSON, RTF, ZIP, 7Z, RAR, GZ). Files are always downloaded (`Content-Disposition: attachment`) and served with `nosniff` and a sandboxing `Content-Security-Policy`, so an uploaded file can never run as a web page on the API's address.
+
+## Link previews
+
+When a message contains a link, the API saves the message first and then a background worker (`LinkPreviewWorker`) fetches the page, reads its title, description and `og:image`, and pushes the preview with a `MessageUpdated` event. Sending is never slowed down by a slow website.
+
+Fetching URLs that users type is risky: someone could post `http://169.254.169.254/` or `http://localhost:5432/` to make the server talk to things inside its own network (this is called SSRF). `HttpLinkPreviewFetcher` resolves the host name itself and refuses to connect unless every address is public, also after redirects, and limits time (10 s), redirects (3) and download size (512 KB of HTML, 5 MB per image). Preview images are re-encoded like uploaded photos.
+
 ## Real-time updates (SignalR)
 
 Logged-in clients connect to the hub at `/hubs/chat` (token as `?access_token=...`, since WebSockets can't send an `Authorization` header). After every change the API pushes an event to everyone involved:

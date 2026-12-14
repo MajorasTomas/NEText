@@ -45,6 +45,31 @@ public class ConversationsController : ControllerBase
         return NoContent();
     }
 
+    [HttpPut("{id:guid}/mute")]
+    public async Task<ActionResult<ConversationDto>> Mute(Guid id, [FromBody] MuteRequest request)
+    {
+        return Ok(await _conversations.MuteAsync(User.GetUserId(), id, request.Minutes));
+    }
+
+    [HttpDelete("{id:guid}/mute")]
+    public async Task<ActionResult<ConversationDto>> Unmute(Guid id)
+    {
+        return Ok(await _conversations.UnmuteAsync(User.GetUserId(), id));
+    }
+
+    [HttpGet("{id:guid}/pins")]
+    public async Task<ActionResult<List<MessageDto>>> GetPinned(Guid id)
+    {
+        return Ok(await _conversations.GetPinnedMessagesAsync(User.GetUserId(), id));
+    }
+
+    [HttpPost("{id:guid}/polls")]
+    public async Task<ActionResult<MessageDto>> CreatePoll(Guid id, [FromBody] CreatePollRequest request)
+    {
+        var message = await _conversations.CreatePollAsync(User.GetUserId(), id, request.Question, request.Options, request.AllowMultiple);
+        return StatusCode(StatusCodes.Status201Created, message);
+    }
+
     [HttpGet("{id:guid}/messages")]
     public async Task<ActionResult<List<MessageDto>>> GetMessages(Guid id, [FromQuery] MessageListQuery query)
     {
@@ -74,6 +99,16 @@ public class ConversationsController : ControllerBase
         return StatusCode(StatusCodes.Status201Created, message);
     }
 
+    [HttpPost("{id:guid}/messages/files")]
+    [Consumes("multipart/form-data")]
+    [RequestSizeLimit(MaxFileRequestBytes)]
+    [RequestFormLimits(MultipartBodyLengthLimit = MaxFileRequestBytes)]
+    public async Task<ActionResult<MessageDto>> SendFiles(Guid id, [FromForm] SendFilesRequest request)
+    {
+        var message = await _conversations.SendFilesAsync(User.GetUserId(), id, request.Text, request.Files, request.ReplyToMessageId);
+        return StatusCode(StatusCodes.Status201Created, message);
+    }
+
     [HttpPost("{id:guid}/messages/voice")]
     [RequestSizeLimit(MaxVoiceRequestBytes)]
     [RequestFormLimits(MultipartBodyLengthLimit = MaxVoiceRequestBytes)]
@@ -82,6 +117,8 @@ public class ConversationsController : ControllerBase
         var message = await _conversations.SendVoiceAsync(User.GetUserId(), id, request.Audio!, request.DurationMs, request.ReplyToMessageId);
         return StatusCode(StatusCodes.Status201Created, message);
     }
+
+    private const long MaxFileRequestBytes = AttachmentService.MaxFilesPerMessage * AttachmentService.MaxFileBytes + 1024 * 1024;
 
     private const long MaxVoiceRequestBytes = AttachmentService.MaxVoiceBytes + 1024 * 1024;
 

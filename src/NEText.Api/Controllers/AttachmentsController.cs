@@ -33,15 +33,17 @@ public class AttachmentsController : ControllerBase
     {
         if (!_signer.IsValid(id, variant, expires, sig))
         {
-            throw new ForbiddenException("This image link is invalid or has expired.");
+            throw new ForbiddenException("This link is invalid or has expired.");
         }
 
         var file = await _attachments.OpenAsync(id, variant)
-            ?? throw new NotFoundException("Image not found.");
+            ?? throw new NotFoundException("File not found.");
 
         Response.Headers.CacheControl = $"private, max-age={(int)_signer.TimeLeft(expires).TotalSeconds}";
         Response.Headers.XContentTypeOptions = "nosniff";
-        Response.Headers.ContentDisposition = new ContentDispositionHeaderValue("inline") { FileNameStar = file.FileName }.ToString();
+        var inline = AttachmentService.IsImage(file.ContentType) || AttachmentService.IsAudio(file.ContentType);
+        Response.Headers.ContentDisposition = new ContentDispositionHeaderValue(inline ? "inline" : "attachment") { FileNameStar = file.FileName }.ToString();
+        Response.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox";
         return File(file.Content, file.ContentType, enableRangeProcessing: true);
     }
 }

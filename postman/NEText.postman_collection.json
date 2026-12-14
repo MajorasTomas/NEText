@@ -66,6 +66,22 @@
     {
       "key": "voiceUrl",
       "value": ""
+    },
+    {
+      "key": "fileUrl",
+      "value": ""
+    },
+    {
+      "key": "pollOptionId",
+      "value": ""
+    },
+    {
+      "key": "inviteCode",
+      "value": ""
+    },
+    {
+      "key": "previewImageUrl",
+      "value": ""
     }
   ],
   "item": [
@@ -627,6 +643,66 @@
             "method": "POST",
             "url": "{{baseUrl}}/api/conversations/{{conversationId}}/read"
           }
+        },
+        {
+          "name": "Mute conversation (1 hour)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/conversations/{{conversationId}}/mute",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"minutes\": 60\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Mute conversation (until unmuted)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/conversations/{{conversationId}}/mute",
+            "body": {
+              "mode": "raw",
+              "raw": "{}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Unmute conversation",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/conversations/{{conversationId}}/mute"
+          }
+        },
+        {
+          "name": "Pinned messages",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/conversations/{{conversationId}}/pins"
+          }
         }
       ]
     },
@@ -793,6 +869,92 @@
           }
         },
         {
+          "name": "Send files",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('messageId', pm.response.json().id);",
+                  "  pm.collectionVariables.set('fileUrl', pm.response.json().attachments[0].url);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/conversations/{{conversationId}}/messages/files",
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "text",
+                  "value": "test file message",
+                  "type": "text"
+                },
+                {
+                  "key": "files",
+                  "type": "file",
+                  "src": []
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get file",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}{{fileUrl}}"
+          }
+        },
+        {
+          "name": "Send message with link",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) pm.collectionVariables.set('messageId', pm.response.json().id);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/conversations/{{conversationId}}/messages",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"text\": \"have a look https://example.com\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Get link preview image",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}{{previewImageUrl}}"
+          }
+        },
+        {
           "name": "Get voice message",
           "request": {
             "auth": {
@@ -804,6 +966,18 @@
         },
         {
           "name": "Get messages",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const withPreview = pm.response.json().find(m => m.linkPreview && m.linkPreview.imageUrl);",
+                  "if (withPreview) pm.collectionVariables.set('previewImageUrl', withPreview.linkPreview.imageUrl);"
+                ]
+              }
+            }
+          ],
           "request": {
             "method": "GET",
             "url": {
@@ -941,6 +1115,44 @@
           "request": {
             "method": "DELETE",
             "url": "{{baseUrl}}/api/messages/{{messageId}}/reaction"
+          }
+        },
+        {
+          "name": "Pin message",
+          "request": {
+            "method": "PUT",
+            "header": [],
+            "url": "{{baseUrl}}/api/messages/{{messageId}}/pin"
+          }
+        },
+        {
+          "name": "Unpin message",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/messages/{{messageId}}/pin"
+          }
+        },
+        {
+          "name": "Forward message",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/messages/{{messageId}}/forward",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"conversationId\": \"{{conversationId}}\"\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
           }
         },
         {
@@ -1199,6 +1411,137 @@
             "method": "DELETE",
             "header": [],
             "url": "{{baseUrl}}/api/groups/{{groupId}}/avatar"
+          }
+        },
+        {
+          "name": "Create poll",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 201) {",
+                  "  pm.collectionVariables.set('messageId', pm.response.json().id);",
+                  "  pm.collectionVariables.set('pollOptionId', pm.response.json().poll.options[0].id);",
+                  "}"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/conversations/{{groupId}}/polls",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"Pizza or sushi?\",\n  \"options\": [\n    \"Pizza\",\n    \"Sushi\"\n  ],\n  \"allowMultiple\": false\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Vote in poll",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/messages/{{messageId}}/vote",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"optionIds\": [\n    \"{{pollOptionId}}\"\n  ]\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Remove my vote",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": "{{baseUrl}}/api/messages/{{messageId}}/vote",
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"optionIds\": []\n}",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            }
+          }
+        },
+        {
+          "name": "Create invite link",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "if (pm.response.code === 200) pm.collectionVariables.set('inviteCode', pm.response.json().code);"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/groups/{{groupId}}/invite"
+          }
+        },
+        {
+          "name": "Get invite link",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/groups/{{groupId}}/invite"
+          }
+        },
+        {
+          "name": "Preview invite",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": "{{baseUrl}}/api/invites/{{inviteCode}}"
+          }
+        },
+        {
+          "name": "Join by invite",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": "{{baseUrl}}/api/invites/{{inviteCode}}/join"
+          }
+        },
+        {
+          "name": "Turn off invite link",
+          "request": {
+            "method": "DELETE",
+            "header": [],
+            "url": "{{baseUrl}}/api/groups/{{groupId}}/invite"
           }
         },
         {

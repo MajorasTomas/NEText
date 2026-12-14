@@ -15,6 +15,8 @@ public class ConversationParticipant
     public DateTime JoinedAtUtc { get; set; }
 
     public DateTime? LastReadAtUtc { get; set; }
+
+    public DateTime? MutedUntilUtc { get; set; }
 }
 
 public enum ParticipantRole

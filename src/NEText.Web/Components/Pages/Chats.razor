@@ -9,7 +9,7 @@
 
 <PageTitle>@(current?.Title ?? "Chats")</PageTitle>
 
-<div class="chat-layout">
+<div class="chat-layout @(ConversationId is null ? "" : "has-conversation")">
     <aside class="chat-list">
         <div class="btn-group btn-group-sm w-100 mb-2">
             <button class="btn @(filter is null ? "btn-primary" : "btn-outline-primary")" @onclick="() => SetFilterAsync(null)">All</button>
@@ -35,9 +35,13 @@
                             {
                                 <span class="badge text-bg-light border me-1">group</span>
                             }
+                            @if (conversation.IsMuted)
+                            {
+                                <span class="muted-icon me-1" title="Muted"><svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true"><path d="M5.164 14H15c-.299-.199-.557-.553-.78-1-.9-1.8-1.22-5.12-1.22-6q0-.396-.06-.776l-.938.938c.02.708.157 2.154.457 3.58.161.767.377 1.566.663 2.258H6.164zm5.581-9.91a4 4 0 0 0-1.948-1.01L8 2.917l-.797.161A4 4 0 0 0 4 7c0 .628-.134 2.197-.459 3.742q-.075.358-.166.718l-1.653 1.653q.03-.055.059-.113C2.679 11.2 3 7.88 3 7c0-2.42 1.72-4.44 4.005-4.901a1 1 0 1 1 1.99 0c.942.19 1.788.645 2.457 1.284zM10 15a2 2 0 1 1-4 0zm-9.375.625a.53.53 0 0 0 .75.75l14.75-14.75a.53.53 0 0 0-.75-.75z"/></svg></span>
+                            }
                             @if (conversation.UnreadCount > 0)
                             {
-                                <span class="badge text-bg-primary">@conversation.UnreadCount</span>
+                                <span class="badge @(conversation.IsMuted ? "text-bg-secondary" : "text-bg-primary")">@conversation.UnreadCount</span>
                             }
                         </span>
                     </div>
@@ -58,6 +62,7 @@
         {
             <div class="d-flex justify-content-between align-items-center gap-2 mb-2">
                 <div class="d-flex align-items-center gap-2" style="min-width: 0">
+                    <a class="btn btn-sm btn-link chat-back px-1" href="chats" title="Back to chats" aria-label="Back to chats">←</a>
                     <Avatar Name="@current.Title" Seed="@current.OtherUser?.Id" ImageUrl="@current.ImageUrl"
                             Group="@(current.Type == ConversationType.Group)" Online="@IsOtherUserOnline(current)" Size="36" />
                     <div style="min-width: 0">
@@ -69,6 +74,34 @@
                     </div>
                 </div>
                 <div class="d-flex gap-2 flex-shrink-0">
+                    <div class="menu-anchor">
+                        <button type="button" class="btn btn-sm @(current.IsMuted ? "btn-secondary" : "btn-outline-secondary")" id="mute-button"
+                                title="@(current.IsMuted ? MutedText(current) : "Mute notifications")" aria-label="Mute notifications"
+                                @onclick="() => muteMenuOpen = !muteMenuOpen">
+                            @if (current.IsMuted)
+                            {
+                                @((MarkupString)BellSlashIcon)
+                            }
+                            else
+                            {
+                                @((MarkupString)BellIcon)
+                            }
+                        </button>
+                        @if (muteMenuOpen)
+                        {
+                            <div class="popup-menu mute-menu">
+                                @if (current.IsMuted)
+                                {
+                                    <div class="popup-menu-note">@MutedText(current)</div>
+                                    <button type="button" @onclick="UnmuteAsync">Unmute</button>
+                                }
+                                <button type="button" @onclick="() => MuteAsync(60)">Mute for 1 hour</button>
+                                <button type="button" @onclick="() => MuteAsync(8 * 60)">Mute for 8 hours</button>
+                                <button type="button" @onclick="() => MuteAsync(7 * 24 * 60)">Mute for 1 week</button>
+                                <button type="button" @onclick="() => MuteAsync(null)">Mute until I turn it back on</button>
+                            </div>
+                        }
+                    </div>
                     <button type="button" class="btn btn-sm @(searchOpen ? "btn-secondary" : "btn-outline-secondary")"
                             title="Search in this chat" aria-label="Search in this chat" @onclick="ToggleSearch">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
@@ -77,10 +110,41 @@
                     </button>
                     @if (current.Type == ConversationType.Group)
                     {
-                        <a class="btn btn-sm btn-outline-secondary" href="groups/@current.Id">Group info · @current.MemberCount members</a>
+                        <a class="btn btn-sm btn-outline-secondary" href="groups/@current.Id">Group info<span class="group-info-count"> · @current.MemberCount members</span></a>
                     }
                 </div>
             </div>
+
+            @if (current.PinnedMessage is { } pinned)
+            {
+                <div class="pinned-bar mb-2">
+                    <button type="button" class="pinned-main" title="Show the pinned message" @onclick="() => JumpToAsync(pinned.Id)">
+                        <span class="pinned-label">📌 Pinned</span>
+                        <span class="pinned-text"><strong>@DisplayName(pinned.SenderId, pinned.SenderUsername):</strong> @MessageFormatter.Summary(pinned)</span>
+                    </button>
+                    @if (current.PinnedCount > 1)
+                    {
+                        <button type="button" class="btn btn-sm btn-link text-nowrap" @onclick="TogglePinnedListAsync">
+                            @(pinnedListOpen ? "Hide" : $"All {current.PinnedCount}")
+                        </button>
+                    }
+                    <button type="button" class="btn-close" title="Unpin" aria-label="Unpin" @onclick="() => UnpinAsync(pinned.Id)"></button>
+                </div>
+                @if (pinnedListOpen && pinnedMessages is not null)
+                {
+                    <div class="chat-search pinned-list mb-2">
+                        <div class="search-results">
+                            @foreach (var pin in pinnedMessages)
+                            {
+                                <button type="button" class="search-result" @onclick="() => JumpToAsync(pin.Id)">
+                                    <span class="search-result-meta"><strong>@DisplayName(pin.SenderId, pin.SenderUsername)</strong> · @pin.SentAtUtc.ToLocalTime().ToString("g")</span>
+                                    <span class="search-result-text">@MessageFormatter.Summary(pin)</span>
+                                </button>
+                            }
+                        </div>
+                    </div>
+                }
+            }
 
             @if (searchOpen)
             {
@@ -102,7 +166,7 @@
                                 @foreach (var result in searchResults)
                                 {
                                     <button type="button" class="search-result" @onclick="() => JumpToAsync(result.Id)">
-                                        <span class="search-result-meta"><strong>@result.SenderUsername</strong> · @result.SentAtUtc.ToLocalTime().ToString("g")</span>
+                                        <span class="search-result-meta"><strong>@DisplayName(result.SenderId, result.SenderUsername)</strong> · @result.SentAtUtc.ToLocalTime().ToString("g")</span>
                                         <span class="search-result-text">@result.Text</span>
                                     </button>
                                 }
@@ -112,7 +176,7 @@
                 </div>
             }
 
-            <div class="messages" @onclick="() => pickerFor = null">
+            <div class="messages" @onclick="CloseMenus">
                 @if (TypingText() is string typingText)
                 {
                     <div class="typing-indicator" role="status">@typingText</div>
@@ -139,10 +203,10 @@
                                 <span class="message-avatar-space"></span>
                             }
                         }
-                        <div class="message @(mine ? "mine" : "") @(message.IsDeleted ? "deleted" : "")">
+                        <div class="message @(mine ? "mine" : "") @(message.IsDeleted ? "deleted" : "") @(!mine && message.IsMentioned(Auth.User?.Id) ? "mentioned" : "")">
                             @if (!mine && current.Type == ConversationType.Group)
                             {
-                                <div class="message-sender">@message.SenderUsername</div>
+                                <div class="message-sender" title="@message.SenderUsername">@DisplayName(message.SenderId, message.SenderUsername)</div>
                             }
 
                             @if (editingId == message.Id)
@@ -155,11 +219,15 @@
                             }
                             else
                             {
+                                @if (message.IsForwarded && !message.IsDeleted)
+                                {
+                                    <div class="message-forwarded">↪ Forwarded</div>
+                                }
                                 @if (message.ReplyTo is { } quoted)
                                 {
                                     <button type="button" class="message-quote" title="Show the original message" @onclick="() => JumpToAsync(quoted.Id)">
-                                        <span class="message-quote-sender">@quoted.SenderUsername</span>
-                                        <span class="message-quote-text">@Summary(quoted.Text, quoted.IsDeleted, quoted.AttachmentCount, quoted.IsVoice)</span>
+                                        <span class="message-quote-sender">@DisplayName(quoted.SenderId, quoted.SenderUsername)</span>
+                                        <span class="message-quote-text">@MessageFormatter.Summary(quoted)</span>
                                     </button>
                                 }
                                 @foreach (var voice in message.Attachments.Where(a => a.IsAudio))
@@ -172,10 +240,10 @@
                                         }
                                     </div>
                                 }
-                                @if (message.Attachments.Any(a => !a.IsAudio))
+                                @if (message.Attachments.Any(a => a.IsImage))
                                 {
                                     <div class="message-images">
-                                        @foreach (var image in message.Attachments.Where(a => !a.IsAudio))
+                                        @foreach (var image in message.Attachments.Where(a => a.IsImage))
                                         {
                                             <button type="button" class="image-thumb" title="@image.FileName" @onclick="() => OpenImage(image)">
                                                 <img src="@Api.AbsoluteUrl(image.ThumbnailUrl)" alt="@image.FileName" loading="lazy"
@@ -184,9 +252,63 @@
                                         }
                                     </div>
                                 }
-                                @if (message.IsDeleted || !string.IsNullOrEmpty(message.Text))
+                                @foreach (var file in message.Attachments.Where(a => a.IsFile))
                                 {
-                                    <div class="message-text">@(message.IsDeleted ? "message deleted" : message.Text)</div>
+                                    <a class="file-card" href="@Api.AbsoluteUrl(file.Url)" target="_blank" rel="noopener" title="Download @file.FileName">
+                                        <span class="file-icon" aria-hidden="true">@FileExtension(file)</span>
+                                        <span class="file-info">
+                                            <span class="file-name">@file.FileName</span>
+                                            <span class="file-size">@file.Size</span>
+                                        </span>
+                                    </a>
+                                }
+                                @if (message.Poll is { } poll && !message.IsDeleted)
+                                {
+                                    var voterCount = poll.Options.SelectMany(option => option.Voters).Select(voter => voter.UserId).Distinct().Count();
+                                    <div class="poll">
+                                        <div class="poll-question">📊 @message.Text</div>
+                                        <div class="poll-hint">@(poll.AllowMultiple ? "Choose one or more" : "Choose one") · @voterCount @(voterCount == 1 ? "vote" : "votes")</div>
+                                        @foreach (var option in poll.Options)
+                                        {
+                                            var votedByMe = option.Voters.Any(voter => voter.UserId == Auth.User?.Id);
+                                            var percent = voterCount == 0 ? 0 : option.Voters.Count * 100 / voterCount;
+                                            <button type="button" class="poll-option @(votedByMe ? "voted" : "")"
+                                                    title="@(option.Voters.Count == 0 ? "No votes yet" : string.Join(", ", option.Voters.Select(voter => voter.Username)))"
+                                                    @onclick="() => VoteAsync(message, option)">
+                                                <span class="poll-bar" style="width: @(percent)%"></span>
+                                                <span class="poll-option-text">@(votedByMe ? "✓ " : "")@option.Text</span>
+                                                <span class="poll-count">@option.Voters.Count</span>
+                                            </button>
+                                        }
+                                    </div>
+                                }
+                                else if (message.IsDeleted)
+                                {
+                                    <div class="message-text">message deleted</div>
+                                }
+                                else if (!string.IsNullOrEmpty(message.Text))
+                                {
+                                    <div class="message-text"><MessageText Text="@message.Text" Mentions="@message.Mentions" MyId="@Auth.User?.Id" /></div>
+                                }
+                                @if (message.LinkPreview is { } link)
+                                {
+                                    <a class="link-preview" href="@link.Url" target="_blank" rel="noopener noreferrer nofollow">
+                                        @if (link.ImageUrl is not null)
+                                        {
+                                            <img src="@Api.AbsoluteUrl(link.ImageUrl)" alt="" loading="lazy" />
+                                        }
+                                        <span class="link-preview-body">
+                                            @if (link.SiteName is not null)
+                                            {
+                                                <span class="link-preview-site">@link.SiteName</span>
+                                            }
+                                            <span class="link-preview-title">@link.Title</span>
+                                            @if (link.Description is not null)
+                                            {
+                                                <span class="link-preview-description">@link.Description</span>
+                                            }
+                                        </span>
+                                    </a>
                                 }
                             }
 
@@ -196,13 +318,29 @@
                                 {
                                     <span> · edited</span>
                                 }
+                                @if (message.PinnedAtUtc is not null)
+                                {
+                                    <span class="pin-badge" title="Pinned"> · 📌</span>
+                                }
                                 @if (!message.IsDeleted && editingId != message.Id)
                                 {
                                     <button class="btn btn-link message-action" @onclick="() => StartReply(message)">reply</button>
+                                    @if (message.Poll is null)
+                                    {
+                                        <button class="btn btn-link message-action" @onclick="() => OpenForwardAsync(message)">forward</button>
+                                    }
+                                    @if (message.PinnedAtUtc is null)
+                                    {
+                                        <button class="btn btn-link message-action" @onclick="() => PinAsync(message)">pin</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-link message-action" @onclick="() => UnpinAsync(message.Id)">unpin</button>
+                                    }
                                 }
                                 @if (mine && !message.IsDeleted && editingId != message.Id)
                                 {
-                                    @if (!message.Attachments.Any(a => a.IsAudio))
+                                    @if (!message.Attachments.Any(a => a.IsAudio) && message.Poll is null)
                                     {
                                         <button class="btn btn-link message-action" @onclick="() => StartEdit(message)">edit</button>
                                     }
@@ -273,12 +411,78 @@
                 </div>
             }
 
+            @if (pendingFiles.Count > 0)
+            {
+                <div class="pending-files mt-2">
+                    @foreach (var file in pendingFiles)
+                    {
+                        <div class="pending-file">
+                            <span class="file-icon" aria-hidden="true">@FileExtension(file.FileName)</span>
+                            <span class="text-truncate">@file.FileName</span>
+                            <span class="text-muted small text-nowrap">@FormatSize(file.Content.LongLength)</span>
+                            <button type="button" class="btn-close" aria-label="Remove file" disabled="@sending"
+                                    @onclick="() => pendingFiles.Remove(file)"></button>
+                        </div>
+                    }
+                </div>
+            }
+
+            @if (pollOpen)
+            {
+                <form class="poll-composer mt-2" @onsubmit="CreatePollAsync">
+                    <input id="poll-question" class="form-control form-control-sm mb-1" placeholder="Ask a question…" maxlength="300"
+                           @bind="pollQuestion" @bind:event="oninput" />
+                    @for (var i = 0; i < pollOptions.Count; i++)
+                    {
+                        var index = i;
+                        <div class="d-flex gap-1 mb-1" @key="index">
+                            <input class="form-control form-control-sm poll-option-input" placeholder="Option @(index + 1)" maxlength="100"
+                                   value="@pollOptions[index]" @oninput="e => pollOptions[index] = e.Value?.ToString() ?? string.Empty" />
+                            @if (pollOptions.Count > 2)
+                            {
+                                <button type="button" class="btn btn-sm btn-light" title="Remove option" aria-label="Remove option"
+                                        @onclick="() => pollOptions.RemoveAt(index)">✕</button>
+                            }
+                        </div>
+                    }
+                    <div class="d-flex flex-wrap align-items-center gap-2">
+                        @if (pollOptions.Count < 10)
+                        {
+                            <button type="button" class="btn btn-sm btn-link px-0" @onclick="() => pollOptions.Add(string.Empty)">+ Add option</button>
+                        }
+                        <div class="form-check ms-auto mb-0">
+                            <input class="form-check-input" type="checkbox" id="poll-multiple" @bind="pollMultiple" />
+                            <label class="form-check-label small" for="poll-multiple">Allow several answers</label>
+                        </div>
+                        <button type="button" class="btn btn-sm btn-light" @onclick="() => pollOpen = false">Cancel</button>
+                        <button type="submit" class="btn btn-sm btn-primary" disabled="@(!CanCreatePoll || sending)">Create poll</button>
+                    </div>
+                </form>
+            }
+
+            @if (MentionSuggestions() is { Count: > 0 } suggestions)
+            {
+                <div class="mention-suggestions mt-2" role="listbox" aria-label="Mention someone">
+                    @foreach (var member in suggestions)
+                    {
+                        <button type="button" class="mention-suggestion" role="option" @onclick="() => PickMention(member)">
+                            <Avatar Name="@member.User.Username" Seed="@member.User.Id" ImageUrl="@member.User.AvatarUrl" Size="22" />
+                            <span>@member.User.Username</span>
+                            @if (member.Nickname is not null)
+                            {
+                                <span class="text-muted small">@member.Nickname</span>
+                            }
+                        </button>
+                    }
+                </div>
+            }
+
             @if (replyingTo is not null)
             {
                 <div class="replying-to mt-2">
                     <div class="text-truncate">
-                        Replying to <strong>@(replyingTo.SenderId == Auth.User?.Id ? "yourself" : replyingTo.SenderUsername)</strong>:
-                        <span class="text-muted">@Summary(replyingTo.Text, replyingTo.IsDeleted, replyingTo.Attachments.Count, replyingTo.Attachments.Any(a => a.IsAudio))</span>
+                        Replying to <strong>@(replyingTo.SenderId == Auth.User?.Id ? "yourself" : DisplayName(replyingTo.SenderId, replyingTo.SenderUsername))</strong>:
+                        <span class="text-muted">@MessageFormatter.Summary(replyingTo)</span>
                     </div>
                     <button type="button" class="btn-close" aria-label="Cancel reply" @onclick="() => replyingTo = null"></button>
                 </div>
@@ -296,14 +500,31 @@
                 }
                 else
                 {
-                    <InputFile @key="fileInputKey" id="image-input" class="d-none" multiple
+                    <InputFile @key="@($"images-{fileInputKey}")" id="image-input" class="d-none" multiple
                                accept="image/jpeg,image/png,image/gif,image/webp" OnChange="OnImagesSelectedAsync" />
-                    <label for="image-input" class="btn btn-outline-secondary @(sending ? "disabled" : "")" title="Attach images" aria-label="Attach images">
+                    <label for="image-input" class="btn btn-outline-secondary composer-button @(sending ? "disabled" : "")" title="Attach images" aria-label="Attach images">
+                        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                            <path d="M6.002 5.5a1.5 1.5 0 1 1-3 0 1.5 1.5 0 0 1 3 0" />
+                            <path d="M2.002 1a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V3a2 2 0 0 0-2-2zm12 1a1 1 0 0 1 1 1v6.5l-3.777-1.947a.5.5 0 0 0-.577.093l-3.71 3.71-2.66-1.772a.5.5 0 0 0-.63.062L1.002 12V3a1 1 0 0 1 1-1z" />
+                        </svg>
+                    </label>
+                    <InputFile @key="@($"files-{filesInputKey}")" id="file-input" class="d-none" multiple
+                               accept="@string.Join(",", ApiClient.AllowedFileExtensions)" OnChange="OnFilesSelectedAsync" />
+                    <label for="file-input" class="btn btn-outline-secondary composer-button @(sending ? "disabled" : "")" title="Attach files" aria-label="Attach files">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
                             <path d="M4.5 3a2.5 2.5 0 0 1 5 0v9a1.5 1.5 0 0 1-3 0V5a.5.5 0 0 1 1 0v7a.5.5 0 0 0 1 0V3a1.5 1.5 0 1 0-3 0v9a2.5 2.5 0 0 0 5 0V5a.5.5 0 0 1 1 0v7a3.5 3.5 0 1 1-7 0z" />
                         </svg>
                     </label>
-                    <button type="button" class="btn btn-outline-secondary" title="Record a voice message" aria-label="Record a voice message"
+                    @if (current.Type == ConversationType.Group)
+                    {
+                        <button type="button" class="btn btn-outline-secondary composer-button @(pollOpen ? "active" : "")" title="Create a poll" aria-label="Create a poll"
+                                disabled="@sending" @onclick="TogglePoll">
+                            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
+                                <path d="M4 11H2v3h2zm5-4H7v7h2zm5-5v12h-2V2zm-2-1a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h2a1 1 0 0 0 1-1V2a1 1 0 0 0-1-1zM6 7a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v7a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1zm-5 4a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H2a1 1 0 0 1-1-1z" />
+                            </svg>
+                        </button>
+                    }
+                    <button type="button" class="btn btn-outline-secondary composer-button" title="Record a voice message" aria-label="Record a voice message"
                             disabled="@sending" @onclick="StartRecordingAsync">
                         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" viewBox="0 0 16 16" aria-hidden="true">
                             <path d="M3.5 6.5A.5.5 0 0 1 4 7v1a4 4 0 0 0 8 0V7a.5.5 0 0 1 1 0v1a5 5 0 0 1-4.5 4.975V15h3a.5.5 0 0 1 0 1h-7a.5.5 0 0 1 0-1h3v-2.025A5 5 0 0 1 3 8V7a.5.5 0 0 1 .5-.5" />
@@ -313,7 +534,7 @@
                     <input class="form-control" placeholder="Write a message…" maxlength="4000" @ref="draftInput"
                            @bind="draft" @bind:event="oninput" @bind:after="OnDraftChangedAsync" />
                     <button class="btn btn-primary" type="submit"
-                            disabled="@(sending || (string.IsNullOrWhiteSpace(draft) && pendingImages.Count == 0))">
+                            disabled="@(sending || (string.IsNullOrWhiteSpace(draft) && pendingImages.Count == 0 && pendingFiles.Count == 0))">
                         @(sending ? "Sending…" : "Send")
                     </button>
                 }
@@ -330,12 +551,46 @@
     </div>
 }
 
+@if (forwarding is not null)
+{
+    <div class="dialog-backdrop" @onclick="CloseForward">
+        <div class="forward-dialog" role="dialog" aria-label="Forward message" @onclick:stopPropagation>
+            <div class="d-flex justify-content-between align-items-center mb-2">
+                <h5 class="m-0">Forward message</h5>
+                <button type="button" class="btn-close" aria-label="Close" @onclick="CloseForward"></button>
+            </div>
+            <div class="forward-preview mb-2">@MessageFormatter.Summary(forwarding)</div>
+            <input id="forward-filter" class="form-control form-control-sm mb-2" placeholder="Search chats…" @bind="forwardFilter" @bind:event="oninput" />
+            <div class="forward-list">
+                @foreach (var target in ForwardTargets())
+                {
+                    <div class="forward-target">
+                        <Avatar Name="@target.Title" Seed="@target.OtherUser?.Id" ImageUrl="@target.ImageUrl"
+                                Group="@(target.Type == ConversationType.Group)" Size="32" />
+                        <span class="flex-grow-1 text-truncate">@target.Title</span>
+                        @if (forwardedTo.Contains(target.Id))
+                        {
+                            <span class="text-success small">Sent</span>
+                        }
+                        else
+                        {
+                            <button type="button" class="btn btn-sm btn-primary" disabled="@forwardBusy" @onclick="() => ForwardToAsync(target)">Send</button>
+                        }
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+}
+
 @code {
     private const int PageSize = 50;
     private const int MaxJumpPages = 20;
     private static readonly TimeSpan TypingTimeout = TimeSpan.FromSeconds(4);
     private static readonly TimeSpan TypingThrottle = TimeSpan.FromSeconds(2.5);
     private static readonly string[] ReactionChoices = ["👍", "❤️", "😂", "😮", "😢", "😡"];
+    private const string BellIcon = @"<svg xmlns=""http://www.w3.org/2000/svg"" width=""16"" height=""16"" fill=""currentColor"" viewBox=""0 0 16 16"" aria-hidden=""true""><path d=""M8 16a2 2 0 0 0 2-2H6a2 2 0 0 0 2 2M8 1.918l-.797.161A4 4 0 0 0 4 6c0 .628-.134 2.197-.459 3.742-.16.767-.376 1.566-.663 2.258h10.244c-.287-.692-.502-1.49-.663-2.258C12.134 8.197 12 6.628 12 6a4 4 0 0 0-3.203-3.92zM14.22 12c.223.447.481.801.78 1H1c.299-.199.557-.553.78-1C2.68 10.2 3 6.88 3 6c0-2.42 1.72-4.44 4.005-4.901a1 1 0 1 1 1.99 0A5 5 0 0 1 13 6c0 .88.32 4.2 1.22 6""/></svg>";
+    private const string BellSlashIcon = @"<svg xmlns=""http://www.w3.org/2000/svg"" width=""16"" height=""16"" fill=""currentColor"" viewBox=""0 0 16 16"" aria-hidden=""true""><path d=""M5.164 14H15c-.299-.199-.557-.553-.78-1-.9-1.8-1.22-5.12-1.22-6q0-.396-.06-.776l-.938.938c.02.708.157 2.154.457 3.58.161.767.377 1.566.663 2.258H6.164zm5.581-9.91a4 4 0 0 0-1.948-1.01L8 2.917l-.797.161A4 4 0 0 0 4 7c0 .628-.134 2.197-.459 3.742q-.075.358-.166.718l-1.653 1.653q.03-.055.059-.113C2.679 11.2 3 7.88 3 7c0-2.42 1.72-4.44 4.005-4.901a1 1 0 1 1 1.99 0c.942.19 1.788.645 2.457 1.284zM10 15a2 2 0 1 1-4 0zm-9.375.625a.53.53 0 0 0 .75.75l14.75-14.75a.53.53 0 0 0-.75-.75z""/></svg>";
 
     [Parameter] public Guid? ConversationId { get; set; }
 
@@ -376,6 +631,27 @@
     private Guid? highlightId;
     private Guid? scrollToId;
     private IJSObjectReference? chatModule;
+
+    private List<FileUpload> pendingFiles = new();
+    private int filesInputKey;
+
+    private bool muteMenuOpen;
+
+    private bool pinnedListOpen;
+    private List<MessageDto>? pinnedMessages;
+
+    private List<GroupMemberDto> groupMembers = new();
+
+    private bool pollOpen;
+    private string pollQuestion = "";
+    private List<string> pollOptions = ["", ""];
+    private bool pollMultiple;
+
+    private MessageDto? forwarding;
+    private List<ConversationDto> forwardTargets = new();
+    private readonly HashSet<Guid> forwardedTo = new();
+    private string forwardFilter = "";
+    private bool forwardBusy;
 
     private readonly Dictionary<Guid, (string Username, DateTime Until)> typingUsers = new();
     private DateTime lastTypingSentAt = DateTime.MinValue;
@@ -426,6 +702,12 @@
         }
     }
 
+    private void CloseMenus()
+    {
+        pickerFor = null;
+        muteMenuOpen = false;
+    }
+
     private void OpenImage(AttachmentDto image)
     {
         openImage = image;
@@ -466,6 +748,14 @@
         searchResults = null;
         highlightId = null;
         typingUsers.Clear();
+        pendingImages = new();
+        pendingFiles = new();
+        muteMenuOpen = false;
+        pinnedListOpen = false;
+        pinnedMessages = null;
+        groupMembers = new();
+        pollOpen = false;
+        forwarding = null;
 
         if (ConversationId is Guid id)
         {
@@ -475,6 +765,7 @@
                 var newestFirst = await Api.GetMessagesAsync(id, limit: PageSize);
                 Merge(newestFirst);
                 hasOlder = newestFirst.Count == PageSize;
+                await LoadGroupMembersAsync();
                 await MarkAsReadIfUnreadAsync();
             });
         }
@@ -529,6 +820,12 @@
             if (current is not null)
             {
                 current = await Api.GetConversationAsync(current.Id);
+                await LoadGroupMembersAsync();
+                if (pinnedListOpen)
+                {
+                    pinnedMessages = await Api.GetPinnedMessagesAsync(current.Id);
+                    pinnedListOpen = current.PinnedCount > 1;
+                }
             }
         }
         catch (ApiException ex) when (ex.StatusCode == StatusCodes.Status404NotFound)
@@ -603,7 +900,10 @@
 
     private string? TypingText()
     {
-        var names = typingUsers.Values.Where(entry => entry.Until > DateTime.UtcNow).Select(entry => entry.Username).ToList();
+        var names = typingUsers
+            .Where(entry => entry.Value.Until > DateTime.UtcNow)
+            .Select(entry => DisplayName(entry.Key, entry.Value.Username))
+            .ToList();
         return names.Count switch
         {
             0 => null,
@@ -636,7 +936,7 @@
         }
         return seenBy.Count == current.ReadReceipts.Count
             ? "Seen by everyone"
-            : $"Seen by {string.Join(", ", seenBy.Select(receipt => receipt.Username))}";
+            : $"Seen by {string.Join(", ", seenBy.Select(receipt => DisplayName(receipt.UserId, receipt.Username)))}";
     }
 
     private bool IsOtherUserOnline(ConversationDto conversation) =>
@@ -672,13 +972,202 @@
         focusDraft = true;
     }
 
-    private static string Summary(string? text, bool isDeleted, int attachmentCount, bool isVoice) =>
-        isDeleted ? "message deleted"
-        : !string.IsNullOrEmpty(text) ? text
-        : isVoice ? "🎤 Voice message"
-        : attachmentCount == 1 ? "📷 Photo"
-        : attachmentCount > 1 ? $"📷 {attachmentCount} photos"
-        : "";
+    private string DisplayName(Guid userId, string username) =>
+        groupMembers.FirstOrDefault(member => member.User.Id == userId)?.Nickname ?? username;
+
+    private async Task LoadGroupMembersAsync()
+    {
+        groupMembers = current?.Type == ConversationType.Group ? await Api.GetGroupMembersAsync(current.Id) : new();
+    }
+
+    private static string MutedText(ConversationDto conversation) =>
+        conversation.IsMutedForever ? "Muted until you turn it back on"
+        : $"Muted until {conversation.MutedUntilUtc!.Value.ToLocalTime():g}";
+
+    private Task MuteAsync(int? minutes) => RunAsync(async () =>
+    {
+        muteMenuOpen = false;
+        if (current is not null)
+        {
+            current = await Api.MuteAsync(current.Id, minutes);
+            await LoadConversationsAsync();
+        }
+    });
+
+    private Task UnmuteAsync() => RunAsync(async () =>
+    {
+        muteMenuOpen = false;
+        if (current is not null)
+        {
+            current = await Api.UnmuteAsync(current.Id);
+            await LoadConversationsAsync();
+        }
+    });
+
+    private Task PinAsync(MessageDto message) => RunAsync(async () =>
+    {
+        Merge([await Api.PinMessageAsync(message.Id)]);
+        await ReloadCurrentAsync();
+    });
+
+    private Task UnpinAsync(Guid messageId) => RunAsync(async () =>
+    {
+        Merge([await Api.UnpinMessageAsync(messageId)]);
+        await ReloadCurrentAsync();
+    });
+
+    private async Task ReloadCurrentAsync()
+    {
+        if (current is null)
+        {
+            return;
+        }
+        current = await Api.GetConversationAsync(current.Id);
+        if (pinnedListOpen)
+        {
+            pinnedMessages = await Api.GetPinnedMessagesAsync(current.Id);
+            pinnedListOpen = current.PinnedCount > 1;
+        }
+    }
+
+    private Task TogglePinnedListAsync() => RunAsync(async () =>
+    {
+        pinnedListOpen = !pinnedListOpen;
+        if (pinnedListOpen && current is not null)
+        {
+            pinnedMessages = await Api.GetPinnedMessagesAsync(current.Id);
+        }
+    });
+
+    private Task VoteAsync(MessageDto message, PollOptionDto option) => RunAsync(async () =>
+    {
+        var poll = message.Poll!;
+        var mine = poll.Options.Where(o => o.Voters.Any(v => v.UserId == Auth.User?.Id)).Select(o => o.Id).ToList();
+        List<Guid> choice = mine.Contains(option.Id)
+            ? mine.Where(id => id != option.Id).ToList()
+            : poll.AllowMultiple ? [.. mine, option.Id] : [option.Id];
+        Merge([await Api.VoteAsync(message.Id, choice)]);
+    });
+
+    private void TogglePoll()
+    {
+        pollOpen = !pollOpen;
+        if (pollOpen)
+        {
+            pollQuestion = "";
+            pollOptions = ["", ""];
+            pollMultiple = false;
+        }
+    }
+
+    private bool CanCreatePoll =>
+        !string.IsNullOrWhiteSpace(pollQuestion) && pollOptions.Count(option => !string.IsNullOrWhiteSpace(option)) >= 2;
+
+    private async Task CreatePollAsync()
+    {
+        if (current is null || !CanCreatePoll || sending)
+        {
+            return;
+        }
+
+        var conversationId = current.Id;
+        var options = pollOptions.Where(option => !string.IsNullOrWhiteSpace(option)).Select(option => option.Trim()).ToList();
+        sending = true;
+        try
+        {
+            await RunAsync(async () =>
+            {
+                Merge([await Api.CreatePollAsync(conversationId, pollQuestion.Trim(), options, pollMultiple)]);
+                pollOpen = false;
+                await LoadConversationsAsync();
+            });
+        }
+        finally
+        {
+            sending = false;
+        }
+    }
+
+    private List<GroupMemberDto> MentionSuggestions()
+    {
+        if (current?.Type != ConversationType.Group || recording || MessageFormatter.MentionQuery(draft) is not string query)
+        {
+            return [];
+        }
+        return groupMembers
+            .Where(member => member.User.Id != Auth.User?.Id
+                             && (member.User.Username.StartsWith(query, StringComparison.OrdinalIgnoreCase)
+                                 || member.Nickname?.StartsWith(query, StringComparison.OrdinalIgnoreCase) == true))
+            .Take(6)
+            .ToList();
+    }
+
+    private void PickMention(GroupMemberDto member)
+    {
+        draft = MessageFormatter.CompleteMention(draft, member.User.Username);
+        focusDraft = true;
+    }
+
+    private async Task OpenForwardAsync(MessageDto message)
+    {
+        forwardFilter = "";
+        forwardedTo.Clear();
+        pickerFor = null;
+        await RunAsync(async () =>
+        {
+            forwardTargets = await Api.GetConversationsAsync();
+            forwarding = message;
+        });
+    }
+
+    private void CloseForward() => forwarding = null;
+
+    private IEnumerable<ConversationDto> ForwardTargets() =>
+        forwardTargets.Where(target => string.IsNullOrWhiteSpace(forwardFilter)
+                                       || target.Title.Contains(forwardFilter.Trim(), StringComparison.OrdinalIgnoreCase));
+
+    private async Task ForwardToAsync(ConversationDto target)
+    {
+        if (forwarding is null || forwardBusy)
+        {
+            return;
+        }
+
+        var messageId = forwarding.Id;
+        forwardBusy = true;
+        try
+        {
+            await RunAsync(async () =>
+            {
+                var sent = await Api.ForwardMessageAsync(messageId, target.Id);
+                forwardedTo.Add(target.Id);
+                if (current?.Id == target.Id)
+                {
+                    Merge([sent]);
+                }
+                await LoadConversationsAsync();
+            });
+        }
+        finally
+        {
+            forwardBusy = false;
+        }
+    }
+
+    private static string FileExtension(AttachmentDto file) => FileExtension(file.FileName);
+
+    private static string FileExtension(string fileName)
+    {
+        var extension = Path.GetExtension(fileName).TrimStart('.').ToUpperInvariant();
+        return extension.Length is > 0 and <= 4 ? extension : "FILE";
+    }
+
+    private static string FormatSize(long bytes) => bytes switch
+    {
+        < 1024 => $"{bytes} B",
+        < 1024 * 1024 => $"{bytes / 1024.0:0.#} KB",
+        _ => $"{bytes / 1024.0 / 1024.0:0.#} MB"
+    };
 
     private void ToggleSearch()
     {
@@ -802,7 +1291,7 @@
 
     private async Task SendAsync()
     {
-        if (current is null || sending || (string.IsNullOrWhiteSpace(draft) && pendingImages.Count == 0))
+        if (current is null || sending || (string.IsNullOrWhiteSpace(draft) && pendingImages.Count == 0 && pendingFiles.Count == 0))
         {
             return;
         }
@@ -810,17 +1299,19 @@
         var conversationId = current.Id;
         var text = draft;
         var images = pendingImages.Select(image => image.Upload).ToList();
+        var files = pendingFiles.ToList();
         var replyToId = replyingTo?.Id;
         sending = true;
         try
         {
             await RunAsync(async () =>
             {
-                var sent = images.Count > 0
-                    ? await Api.SendImagesAsync(conversationId, text, images, replyToId)
+                var sent = files.Count > 0 ? await Api.SendFilesAsync(conversationId, text, files, replyToId)
+                    : images.Count > 0 ? await Api.SendImagesAsync(conversationId, text, images, replyToId)
                     : await Api.SendMessageAsync(conversationId, text, replyToId);
                 draft = "";
                 pendingImages = new();
+                pendingFiles = new();
                 replyingTo = null;
                 lastTypingSentAt = DateTime.MinValue;
                 Merge([sent]);
@@ -937,9 +1428,62 @@
             : await Api.SetReactionAsync(message.Id, emoji)]);
     });
 
+    private async Task OnFilesSelectedAsync(InputFileChangeEventArgs e)
+    {
+        error = null;
+        if (pendingImages.Count > 0)
+        {
+            error = "Send the photos first, then attach files in a new message.";
+            filesInputKey++;
+            return;
+        }
+
+        var room = ApiClient.MaxFilesPerMessage - pendingFiles.Count;
+        var files = e.GetMultipleFiles(maximumFileCount: 50);
+        if (files.Count > room)
+        {
+            error = $"You can attach at most {ApiClient.MaxFilesPerMessage} files per message.";
+            files = files.Take(Math.Max(room, 0)).ToList();
+        }
+
+        foreach (var file in files)
+        {
+            if (!ApiClient.AllowedFileExtensions.Contains(Path.GetExtension(file.Name).ToLowerInvariant()))
+            {
+                error = $"'{file.Name}' can't be sent. Allowed: {string.Join(", ", ApiClient.AllowedFileExtensions)}.";
+                continue;
+            }
+            if (file.Size > ApiClient.MaxFileBytes)
+            {
+                error = $"'{file.Name}' is larger than {ApiClient.MaxFileBytes / 1024 / 1024} MB.";
+                continue;
+            }
+
+            try
+            {
+                await using var stream = file.OpenReadStream(ApiClient.MaxFileBytes);
+                using var buffer = new MemoryStream();
+                await stream.CopyToAsync(buffer);
+                pendingFiles.Add(new FileUpload(file.Name, buffer.ToArray()));
+            }
+            catch (Exception)
+            {
+                error = $"'{file.Name}' could not be read.";
+            }
+        }
+
+        filesInputKey++;
+    }
+
     private async Task OnImagesSelectedAsync(InputFileChangeEventArgs e)
     {
         error = null;
+        if (pendingFiles.Count > 0)
+        {
+            error = "Send the files first, then attach photos in a new message.";
+            fileInputKey++;
+            return;
+        }
 
         var room = ApiClient.MaxImagesPerMessage - pendingImages.Count;
         var files = e.GetMultipleFiles(maximumFileCount: 50);
@@ -1047,10 +1591,7 @@
     {
         null => "No messages yet",
         { IsDeleted: true } => "message deleted",
-        { Text: null or "" } last when last.Attachments.Any(a => a.IsAudio) => $"{last.SenderUsername}: 🎤 Voice message",
-        { Text: null or "", Attachments.Count: 1 } last => $"{last.SenderUsername}: 📷 Photo",
-        { Text: null or "", Attachments.Count: > 1 } last => $"{last.SenderUsername}: 📷 {last.Attachments.Count} photos",
-        var last => $"{last.SenderUsername}: {last.Text}"
+        var last => $"{last.SenderUsername}: {MessageFormatter.Summary(last)}"
     };
 
     private async Task RunAsync(Func<Task> action)

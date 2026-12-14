@@ -10,6 +10,8 @@ public class Conversation
 
     public Guid? AvatarId { get; set; }
 
+    public string? InviteCode { get; set; }
+
     public DateTime CreatedAtUtc { get; set; }
 
     public DateTime? LastMessageAtUtc { get; set; }

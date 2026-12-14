@@ -3,6 +3,7 @@
 @inject ApiClient Api
 @inject AuthState Auth
 @inject IJSRuntime JS
+@inject ThemeService Theme
 @implements IAsyncDisposable
 
 <PageTitle>Account</PageTitle>
@@ -33,6 +34,19 @@
         </div>
         <ErrorAlert Message="@avatarError" />
     }
+
+    <section class="card card-body mb-4">
+        <h5>Appearance</h5>
+        <div class="btn-group" role="group" aria-label="Theme">
+            @foreach (var (value, label) in ThemeChoices)
+            {
+                <input type="radio" class="btn-check" name="theme" id="theme-@value" autocomplete="off"
+                       checked="@(Theme.Preference == value)" @onchange="() => Theme.SetAsync(value)" />
+                <label class="btn btn-outline-primary" for="theme-@value">@label</label>
+            }
+        </div>
+        <div class="form-text">"System" follows your device's light or dark setting.</div>
+    </section>
 
     <section class="card card-body mb-4">
         <h5>Desktop notifications</h5>
@@ -133,10 +147,20 @@
         _ => "Checking…"
     };
 
+    private static readonly (string Value, string Label)[] ThemeChoices =
+    [
+        (ThemeService.System, "System"),
+        (ThemeService.Light, "Light"),
+        (ThemeService.Dark, "Dark")
+    ];
+
     protected override void OnInitialized()
     {
         username = Auth.User?.Username ?? "";
+        Theme.Changed += OnThemeChanged;
     }
+
+    private void OnThemeChanged() => InvokeAsync(StateHasChanged);
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
@@ -166,6 +190,7 @@
 
     public async ValueTask DisposeAsync()
     {
+        Theme.Changed -= OnThemeChanged;
         if (notifications is not null)
         {
             try

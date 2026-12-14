@@ -1,0 +1,21 @@
+@foreach (var segment in MessageFormatter.Split(Text, Mentions, MyId))
+{
+    if (segment.Kind == SegmentKind.Link)
+    {
+        <a href="@segment.Href" target="_blank" rel="noopener noreferrer nofollow">@segment.Text</a>
+    }
+    else if (segment.Kind == SegmentKind.Mention)
+    {
+        <span class="mention @(segment.IsMe ? "mention-me" : "")">@segment.Text</span>
+    }
+    else
+    {
+        @segment.Text
+    }
+}
+
+@code {
+    [Parameter, EditorRequired] public string Text { get; set; } = "";
+    [Parameter] public IReadOnlyList<UserRefDto> Mentions { get; set; } = [];
+    [Parameter] public Guid? MyId { get; set; }
+}

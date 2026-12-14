@@ -11,6 +11,7 @@ var apiBaseUrl = new Uri(builder.Configuration["Api:BaseUrl"] ?? "http://localho
 builder.Services.AddScoped<AuthState>();
 builder.Services.AddScoped<SessionManager>();
 builder.Services.AddScoped<ChatConnection>();
+builder.Services.AddScoped<ThemeService>();
 builder.Services.AddHttpClient(SessionManager.HttpClientName, client => client.BaseAddress = apiBaseUrl);
 builder.Services.AddHttpClient<ApiClient>(client => client.BaseAddress = apiBaseUrl);
 

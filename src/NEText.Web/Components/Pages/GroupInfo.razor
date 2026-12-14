@@ -4,6 +4,7 @@
 @inject AuthState Auth
 @inject NavigationManager Nav
 @inject ChatConnection Chat
+@inject IJSRuntime JS
 
 <PageTitle>@(group?.Title ?? "Group")</PageTitle>
 
@@ -116,6 +117,27 @@
             }
         }
 
+        @if (IsAdmin)
+        {
+            <h5>Invite link</h5>
+            <p class="text-muted small mb-2">Anyone who has the link and an account can join this group.</p>
+            @if (invite is null)
+            {
+                <button class="btn btn-outline-primary mb-4" id="create-invite" @onclick="CreateInviteAsync">Create invite link</button>
+            }
+            else
+            {
+                <div class="input-group mb-2">
+                    <input id="invite-link" class="form-control" readonly value="@InviteUrl" />
+                    <button class="btn btn-outline-primary" type="button" @onclick="CopyInviteAsync">@(copied ? "Copied!" : "Copy")</button>
+                </div>
+                <div class="d-flex gap-2 mb-4">
+                    <button class="btn btn-sm btn-outline-secondary" @onclick="CreateInviteAsync">Reset link</button>
+                    <button class="btn btn-sm btn-outline-danger" @onclick="DeleteInviteAsync">Turn off link</button>
+                </div>
+            }
+        }
+
         <div class="d-flex gap-2 mt-4">
             <button class="btn btn-outline-danger" @onclick="LeaveAsync">Leave group</button>
             @if (IsAdmin)
@@ -140,6 +162,10 @@
     private string? notice;
     private int pictureInputKey;
     private bool pictureBusy;
+    private GroupInviteDto? invite;
+    private bool copied;
+
+    private string? InviteUrl => invite is null ? null : $"{Nav.BaseUri}join/{invite.Code}";
 
     private bool IsAdmin => me?.Role == ParticipantRole.Admin;
 
@@ -178,6 +204,8 @@
         group = await Api.GetConversationAsync(GroupId);
         members = await Api.GetGroupMembersAsync(GroupId);
         me = members.FirstOrDefault(member => member.User.Id == Auth.User?.Id);
+
+        invite = IsAdmin ? await Api.GetGroupInviteAsync(GroupId) : null;
 
         var memberIds = members.Select(member => member.User.Id).ToHashSet();
         var friends = await Api.GetFriendsAsync();
@@ -220,6 +248,34 @@
             notice = "Group picture removed.";
         });
         pictureBusy = false;
+    }
+
+    private Task CreateInviteAsync() => RunAsync(async () =>
+    {
+        var hadLink = invite is not null;
+        invite = await Api.CreateGroupInviteAsync(GroupId);
+        copied = false;
+        notice = hadLink ? "A new invite link was created. The old link no longer works." : "Invite link created.";
+    });
+
+    private Task DeleteInviteAsync() => RunAsync(async () =>
+    {
+        await Api.DeleteGroupInviteAsync(GroupId);
+        invite = null;
+        notice = "Invite link turned off.";
+    });
+
+    private async Task CopyInviteAsync()
+    {
+        try
+        {
+            await JS.InvokeVoidAsync("navigator.clipboard.writeText", InviteUrl);
+            copied = true;
+        }
+        catch (JSException)
+        {
+            error = "Couldn't copy automatically. Select the link and copy it yourself.";
+        }
     }
 
     private Task RenameAsync() => RunAsync(async () =>

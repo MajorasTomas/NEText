@@ -30,8 +30,8 @@ namespace NEText.Api.Data.Migrations
 
                     b.Property<string>("ContentType")
                         .IsRequired()
-                        .HasMaxLength(32)
-                        .HasColumnType("character varying(32)");
+                        .HasMaxLength(128)
+                        .HasColumnType("character varying(128)");
 
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -85,6 +85,10 @@ namespace NEText.Api.Data.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("InviteCode")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
                     b.Property<DateTime?>("LastMessageAtUtc")
                         .HasColumnType("timestamp with time zone");
 
@@ -102,6 +106,9 @@ namespace NEText.Api.Data.Migrations
                     b.HasIndex("AvatarId")
                         .IsUnique();
 
+                    b.HasIndex("InviteCode")
+                        .IsUnique();
+
                     b.ToTable("Conversations");
                 });
 
@@ -117,6 +124,9 @@ namespace NEText.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("LastReadAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("MutedUntilUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("Nickname")
@@ -168,6 +178,52 @@ namespace NEText.Api.Data.Migrations
                     b.ToTable("FriendRequests");
                 });
 
+            modelBuilder.Entity("NEText.Api.Entities.LinkPreview", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Description")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)");
+
+                    b.Property<string>("ImageContentType")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)");
+
+                    b.Property<string>("ImageKey")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SiteName")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<string>("Url")
+                        .IsRequired()
+                        .HasMaxLength(2048)
+                        .HasColumnType("character varying(2048)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId")
+                        .IsUnique();
+
+                    b.ToTable("LinkPreviews");
+                });
+
             modelBuilder.Entity("NEText.Api.Entities.Message", b =>
                 {
                     b.Property<Guid>("Id")
@@ -181,6 +237,12 @@ namespace NEText.Api.Data.Migrations
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<DateTime?>("EditedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<bool>("IsForwarded")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("PinnedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
                     b.Property<Guid?>("ReplyToMessageId")
@@ -208,6 +270,21 @@ namespace NEText.Api.Data.Migrations
                     b.ToTable("Messages");
                 });
 
+            modelBuilder.Entity("NEText.Api.Entities.MessageMention", b =>
+                {
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("MessageId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("MessageMentions");
+                });
+
             modelBuilder.Entity("NEText.Api.Entities.MessageReaction", b =>
                 {
                     b.Property<Guid>("MessageId")
@@ -229,6 +306,68 @@ namespace NEText.Api.Data.Migrations
                     b.HasIndex("UserId");
 
                     b.ToTable("MessageReactions");
+                });
+
+            modelBuilder.Entity("NEText.Api.Entities.Poll", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<bool>("AllowMultiple")
+                        .HasColumnType("boolean");
+
+                    b.Property<Guid>("MessageId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MessageId")
+                        .IsUnique();
+
+                    b.ToTable("Polls");
+                });
+
+            modelBuilder.Entity("NEText.Api.Entities.PollOption", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("PollId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("Position")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("Text")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("PollId");
+
+                    b.ToTable("PollOptions");
+                });
+
+            modelBuilder.Entity("NEText.Api.Entities.PollVote", b =>
+                {
+                    b.Property<Guid>("PollOptionId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<DateTime>("VotedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("PollOptionId", "UserId");
+
+                    b.HasIndex("UserId");
+
+                    b.ToTable("PollVotes");
                 });
 
             modelBuilder.Entity("NEText.Api.Entities.RefreshToken", b =>
@@ -380,6 +519,17 @@ namespace NEText.Api.Data.Migrations
                     b.Navigation("To");
                 });
 
+            modelBuilder.Entity("NEText.Api.Entities.LinkPreview", b =>
+                {
+                    b.HasOne("NEText.Api.Entities.Message", "Message")
+                        .WithOne("LinkPreview")
+                        .HasForeignKey("NEText.Api.Entities.LinkPreview", "MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+                });
+
             modelBuilder.Entity("NEText.Api.Entities.Message", b =>
                 {
                     b.HasOne("NEText.Api.Entities.Conversation", "Conversation")
@@ -406,6 +556,25 @@ namespace NEText.Api.Data.Migrations
                     b.Navigation("Sender");
                 });
 
+            modelBuilder.Entity("NEText.Api.Entities.MessageMention", b =>
+                {
+                    b.HasOne("NEText.Api.Entities.Message", "Message")
+                        .WithMany("Mentions")
+                        .HasForeignKey("MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NEText.Api.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+
+                    b.Navigation("User");
+                });
+
             modelBuilder.Entity("NEText.Api.Entities.MessageReaction", b =>
                 {
                     b.HasOne("NEText.Api.Entities.Message", "Message")
@@ -421,6 +590,47 @@ namespace NEText.Api.Data.Migrations
                         .IsRequired();
 
                     b.Navigation("Message");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("NEText.Api.Entities.Poll", b =>
+                {
+                    b.HasOne("NEText.Api.Entities.Message", "Message")
+                        .WithOne("Poll")
+                        .HasForeignKey("NEText.Api.Entities.Poll", "MessageId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Message");
+                });
+
+            modelBuilder.Entity("NEText.Api.Entities.PollOption", b =>
+                {
+                    b.HasOne("NEText.Api.Entities.Poll", "Poll")
+                        .WithMany("Options")
+                        .HasForeignKey("PollId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Poll");
+                });
+
+            modelBuilder.Entity("NEText.Api.Entities.PollVote", b =>
+                {
+                    b.HasOne("NEText.Api.Entities.PollOption", "PollOption")
+                        .WithMany("Votes")
+                        .HasForeignKey("PollOptionId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.HasOne("NEText.Api.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("PollOption");
 
                     b.Navigation("User");
                 });
@@ -466,7 +676,23 @@ namespace NEText.Api.Data.Migrations
                 {
                     b.Navigation("Attachments");
 
+                    b.Navigation("LinkPreview");
+
+                    b.Navigation("Mentions");
+
+                    b.Navigation("Poll");
+
                     b.Navigation("Reactions");
+                });
+
+            modelBuilder.Entity("NEText.Api.Entities.Poll", b =>
+                {
+                    b.Navigation("Options");
+                });
+
+            modelBuilder.Entity("NEText.Api.Entities.PollOption", b =>
+                {
+                    b.Navigation("Votes");
                 });
 #pragma warning restore 612, 618
         }

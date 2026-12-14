@@ -18,6 +18,11 @@ public class AppDbContext : DbContext
     public DbSet<UserBlock> UserBlocks => Set<UserBlock>();
     public DbSet<Attachment> Attachments => Set<Attachment>();
     public DbSet<MessageReaction> MessageReactions => Set<MessageReaction>();
+    public DbSet<MessageMention> MessageMentions => Set<MessageMention>();
+    public DbSet<Poll> Polls => Set<Poll>();
+    public DbSet<PollOption> PollOptions => Set<PollOption>();
+    public DbSet<PollVote> PollVotes => Set<PollVote>();
+    public DbSet<LinkPreview> LinkPreviews => Set<LinkPreview>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -67,6 +72,9 @@ public class AppDbContext : DbContext
             entity.Property(conversation => conversation.Name).HasMaxLength(64);
 
             entity.HasIndex(conversation => conversation.AvatarId).IsUnique();
+
+            entity.Property(conversation => conversation.InviteCode).HasMaxLength(32);
+            entity.HasIndex(conversation => conversation.InviteCode).IsUnique();
         });
 
         modelBuilder.Entity<ConversationParticipant>(entity =>
@@ -116,12 +124,91 @@ public class AppDbContext : DbContext
             entity.HasIndex(message => new { message.ConversationId, message.SentAtUtc });
         });
 
+        modelBuilder.Entity<MessageMention>(entity =>
+        {
+            entity.HasKey(mention => new { mention.MessageId, mention.UserId });
+
+            entity.HasOne(mention => mention.Message)
+                .WithMany(message => message.Mentions)
+                .HasForeignKey(mention => mention.MessageId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(mention => mention.User)
+                .WithMany()
+                .HasForeignKey(mention => mention.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(mention => mention.UserId);
+        });
+
+        modelBuilder.Entity<Poll>(entity =>
+        {
+            entity.HasKey(poll => poll.Id);
+
+            entity.HasOne(poll => poll.Message)
+                .WithOne(message => message.Poll)
+                .HasForeignKey<Poll>(poll => poll.MessageId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(poll => poll.MessageId).IsUnique();
+        });
+
+        modelBuilder.Entity<PollOption>(entity =>
+        {
+            entity.HasKey(option => option.Id);
+
+            entity.Property(option => option.Text).HasMaxLength(100);
+
+            entity.HasOne(option => option.Poll)
+                .WithMany(poll => poll.Options)
+                .HasForeignKey(option => option.PollId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(option => option.PollId);
+        });
+
+        modelBuilder.Entity<PollVote>(entity =>
+        {
+            entity.HasKey(vote => new { vote.PollOptionId, vote.UserId });
+
+            entity.HasOne(vote => vote.PollOption)
+                .WithMany(option => option.Votes)
+                .HasForeignKey(vote => vote.PollOptionId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasOne(vote => vote.User)
+                .WithMany()
+                .HasForeignKey(vote => vote.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(vote => vote.UserId);
+        });
+
+        modelBuilder.Entity<LinkPreview>(entity =>
+        {
+            entity.HasKey(preview => preview.Id);
+
+            entity.Property(preview => preview.Url).HasMaxLength(2048);
+            entity.Property(preview => preview.Title).HasMaxLength(200);
+            entity.Property(preview => preview.Description).HasMaxLength(300);
+            entity.Property(preview => preview.SiteName).HasMaxLength(100);
+            entity.Property(preview => preview.ImageKey).HasMaxLength(100);
+            entity.Property(preview => preview.ImageContentType).HasMaxLength(32);
+
+            entity.HasOne(preview => preview.Message)
+                .WithOne(message => message.LinkPreview)
+                .HasForeignKey<LinkPreview>(preview => preview.MessageId)
+                .OnDelete(DeleteBehavior.Cascade);
+
+            entity.HasIndex(preview => preview.MessageId).IsUnique();
+        });
+
         modelBuilder.Entity<Attachment>(entity =>
         {
             entity.HasKey(attachment => attachment.Id);
 
             entity.Property(attachment => attachment.FileName).HasMaxLength(255);
-            entity.Property(attachment => attachment.ContentType).HasMaxLength(32);
+            entity.Property(attachment => attachment.ContentType).HasMaxLength(128);
             entity.Property(attachment => attachment.StorageKey).HasMaxLength(100);
             entity.Property(attachment => attachment.ThumbnailKey).HasMaxLength(100);
 

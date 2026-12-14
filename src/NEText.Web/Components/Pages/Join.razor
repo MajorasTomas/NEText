@@ -1,0 +1,76 @@
+@page "/join/{Code}"
+@inject ApiClient Api
+@inject NavigationManager Nav
+
+<PageTitle>@(preview?.Name is { } name ? $"Join {name}" : "Join group")</PageTitle>
+
+<div class="auth-box text-center">
+    <ErrorAlert Message="@error" />
+
+    @if (preview is not null)
+    {
+        <Avatar Name="@preview.Name" Group="true" ImageUrl="@preview.AvatarUrl" Size="96" />
+        <h1 class="h3 mt-3 mb-1">@preview.Name</h1>
+        <p class="text-muted">@preview.MemberCount @(preview.MemberCount == 1 ? "member" : "members")</p>
+
+        @if (preview.IsMember)
+        {
+            <p>You are already in this group.</p>
+            <a class="btn btn-primary w-100" href="chats/@preview.GroupId">Open the chat</a>
+        }
+        else
+        {
+            <p>You were invited to join this group.</p>
+            <button id="join-group" class="btn btn-primary w-100" disabled="@busy" @onclick="JoinAsync">@(busy ? "Joining…" : "Join group")</button>
+        }
+    }
+    else if (error is null)
+    {
+        <p class="text-muted">Loading…</p>
+    }
+    else
+    {
+        <a href="chats">Go to your chats</a>
+    }
+</div>
+
+@code {
+    [Parameter] public string Code { get; set; } = "";
+
+    private InvitePreviewDto? preview;
+    private string? error;
+    private bool busy;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        error = null;
+        preview = null;
+        try
+        {
+            preview = await Api.GetInvitePreviewAsync(Code);
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+    }
+
+    private async Task JoinAsync()
+    {
+        busy = true;
+        error = null;
+        try
+        {
+            var group = await Api.JoinByInviteAsync(Code);
+            Nav.NavigateTo($"chats/{group.Id}");
+        }
+        catch (ApiException ex)
+        {
+            error = ex.Message;
+        }
+        finally
+        {
+            busy = false;
+        }
+    }
+}

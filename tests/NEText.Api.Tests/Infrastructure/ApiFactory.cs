@@ -1,8 +1,10 @@
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using NEText.Api.Data;
+using NEText.Api.LinkPreviews;
 using NEText.Api.Tests.Infrastructure;
 using Testcontainers.PostgreSql;
 
@@ -15,6 +17,8 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
     private readonly PostgreSqlContainer _database = new PostgreSqlBuilder("postgres:18").Build();
 
     public string StoragePath { get; } = Path.Combine(Path.GetTempPath(), $"netext-tests-{Guid.NewGuid():N}");
+
+    public FakeLinkPreviewFetcher LinkPreviews { get; } = new();
 
     public async ValueTask InitializeAsync()
     {
@@ -31,6 +35,7 @@ public class ApiFactory : WebApplicationFactory<Program>, IAsyncLifetime
         builder.UseSetting("Jwt:Key", "integration-tests-signing-key-0123456789abcdef");
         builder.UseSetting("Logging:LogLevel:Microsoft", "Warning");
         builder.UseSetting("Storage:Path", StoragePath);
+        builder.ConfigureTestServices(services => services.AddSingleton<ILinkPreviewFetcher>(LinkPreviews));
     }
 
     public T WithDatabase<T>(Func<AppDbContext, T> query)

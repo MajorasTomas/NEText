@@ -31,13 +31,20 @@
                 return;
             }
 
+            var mentioned = message.IsMentioned(Auth.User?.Id);
             var title = message.SenderUsername;
             try
             {
                 var conversation = await Api.GetConversationAsync(message.ConversationId);
+                if (conversation.IsMuted && !mentioned)
+                {
+                    return;
+                }
                 if (conversation.Type == ConversationType.Group)
                 {
-                    title = $"{message.SenderUsername} in {conversation.Title}";
+                    title = mentioned
+                        ? $"{message.SenderUsername} mentioned you in {conversation.Title}"
+                        : $"{message.SenderUsername} in {conversation.Title}";
                 }
             }
             catch (ApiException)
@@ -61,8 +68,12 @@
 
     private static string Describe(MessageDto message) => message switch
     {
+        { Poll: not null } => $"Poll: {message.Text}",
         { Text: { Length: > 0 } text } => text,
         _ when message.Attachments.Any(a => a.IsAudio) => "Sent a voice message",
+        _ when message.Attachments.Any(a => a.IsFile) => message.Attachments.Count == 1
+            ? $"Sent a file: {message.Attachments[0].FileName}"
+            : $"Sent {message.Attachments.Count} files",
         { Attachments.Count: 1 } => "Sent a photo",
         { Attachments.Count: > 1 } => $"Sent {message.Attachments.Count} photos",
         _ => "New message"

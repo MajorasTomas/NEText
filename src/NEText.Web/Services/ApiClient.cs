@@ -12,6 +12,14 @@ public class ApiClient
     public const int MaxImagesPerMessage = 5;
     public const long MaxVoiceBytes = 5 * 1024 * 1024;
     public const int MaxVoiceDurationMs = 5 * 60 * 1000;
+    public const long MaxFileBytes = 25 * 1024 * 1024;
+    public const int MaxFilesPerMessage = 5;
+
+    public static readonly IReadOnlyList<string> AllowedFileExtensions =
+    [
+        ".pdf", ".txt", ".csv", ".md", ".json", ".rtf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx",
+        ".odt", ".ods", ".odp", ".zip", ".7z", ".rar", ".gz"
+    ];
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -190,6 +198,55 @@ public class ApiClient
         return (await response.Content.ReadFromJsonAsync<MessageDto>(Json))!;
     }
 
+    public async Task<MessageDto> SendFilesAsync(Guid conversationId, string? text, IReadOnlyList<FileUpload> files,
+        Guid? replyToMessageId = null)
+    {
+        using var response = await SendRawAsync(HttpMethod.Post, $"api/conversations/{conversationId}/messages/files", () =>
+        {
+            var form = new MultipartFormDataContent();
+            if (!string.IsNullOrWhiteSpace(text))
+            {
+                form.Add(new StringContent(text), "text");
+            }
+            if (replyToMessageId is Guid replyId)
+            {
+                form.Add(new StringContent(replyId.ToString()), "replyToMessageId");
+            }
+            foreach (var file in files)
+            {
+                var part = new ByteArrayContent(file.Content);
+                part.Headers.ContentType = new MediaTypeHeaderValue("application/octet-stream");
+                form.Add(part, "files", file.FileName);
+            }
+            return form;
+        });
+        return (await response.Content.ReadFromJsonAsync<MessageDto>(Json))!;
+    }
+
+    public Task<MessageDto> ForwardMessageAsync(Guid messageId, Guid conversationId) =>
+        SendAsync<MessageDto>(HttpMethod.Post, $"api/messages/{messageId}/forward", new { conversationId });
+
+    public Task<MessageDto> PinMessageAsync(Guid messageId) =>
+        SendAsync<MessageDto>(HttpMethod.Put, $"api/messages/{messageId}/pin");
+
+    public Task<MessageDto> UnpinMessageAsync(Guid messageId) =>
+        SendAsync<MessageDto>(HttpMethod.Delete, $"api/messages/{messageId}/pin");
+
+    public Task<List<MessageDto>> GetPinnedMessagesAsync(Guid conversationId) =>
+        SendAsync<List<MessageDto>>(HttpMethod.Get, $"api/conversations/{conversationId}/pins");
+
+    public Task<ConversationDto> MuteAsync(Guid conversationId, int? minutes) =>
+        SendAsync<ConversationDto>(HttpMethod.Put, $"api/conversations/{conversationId}/mute", new { minutes });
+
+    public Task<ConversationDto> UnmuteAsync(Guid conversationId) =>
+        SendAsync<ConversationDto>(HttpMethod.Delete, $"api/conversations/{conversationId}/mute");
+
+    public Task<MessageDto> CreatePollAsync(Guid conversationId, string question, IReadOnlyList<string> options, bool allowMultiple) =>
+        SendAsync<MessageDto>(HttpMethod.Post, $"api/conversations/{conversationId}/polls", new { question, options, allowMultiple });
+
+    public Task<MessageDto> VoteAsync(Guid messageId, IReadOnlyList<Guid> optionIds) =>
+        SendAsync<MessageDto>(HttpMethod.Put, $"api/messages/{messageId}/vote", new { optionIds });
+
     public Task<MessageDto> SetReactionAsync(Guid messageId, string emoji) =>
         SendAsync<MessageDto>(HttpMethod.Put, $"api/messages/{messageId}/reaction", new { emoji });
 
@@ -224,6 +281,30 @@ public class ApiClient
 
     public Task RenameGroupAsync(Guid groupId, string name) =>
         SendAsync(HttpMethod.Patch, $"api/groups/{groupId}", new { name });
+
+    public async Task<GroupInviteDto?> GetGroupInviteAsync(Guid groupId)
+    {
+        try
+        {
+            return await SendAsync<GroupInviteDto>(HttpMethod.Get, $"api/groups/{groupId}/invite");
+        }
+        catch (ApiException ex) when (ex.StatusCode == StatusCodes.Status404NotFound)
+        {
+            return null;
+        }
+    }
+
+    public Task<GroupInviteDto> CreateGroupInviteAsync(Guid groupId) =>
+        SendAsync<GroupInviteDto>(HttpMethod.Post, $"api/groups/{groupId}/invite");
+
+    public Task DeleteGroupInviteAsync(Guid groupId) =>
+        SendAsync(HttpMethod.Delete, $"api/groups/{groupId}/invite");
+
+    public Task<InvitePreviewDto> GetInvitePreviewAsync(string code) =>
+        SendAsync<InvitePreviewDto>(HttpMethod.Get, $"api/invites/{Uri.EscapeDataString(code)}");
+
+    public Task<ConversationDto> JoinByInviteAsync(string code) =>
+        SendAsync<ConversationDto>(HttpMethod.Post, $"api/invites/{Uri.EscapeDataString(code)}/join");
 
     public Task LeaveGroupAsync(Guid groupId) =>
         SendAsync(HttpMethod.Post, $"api/groups/{groupId}/leave");

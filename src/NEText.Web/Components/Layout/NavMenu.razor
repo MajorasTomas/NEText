@@ -72,7 +72,7 @@
         try
         {
             var conversations = await Api.GetConversationsAsync();
-            unreadChats = conversations.Count(conversation => conversation.UnreadCount > 0);
+            unreadChats = conversations.Count(conversation => conversation.UnreadCount > 0 && !conversation.IsMuted);
         }
         catch (ApiException)
         {

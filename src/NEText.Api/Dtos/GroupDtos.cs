@@ -26,3 +26,7 @@ public record SetNicknameRequest(
 );
 
 public record GroupMemberDto(UserDto User, ParticipantRole Role, string? Nickname, DateTime JoinedAtUtc);
+
+public record GroupInviteDto(string Code);
+
+public record InvitePreviewDto(Guid GroupId, string Name, string? AvatarUrl, int MemberCount, bool IsMember);

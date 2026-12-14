@@ -19,6 +19,16 @@ public interface IGroupService
 
     Task<ConversationDto> RemoveAvatarAsync(Guid myId, Guid groupId);
 
+    Task<GroupInviteDto> GetInviteAsync(Guid myId, Guid groupId);
+
+    Task<GroupInviteDto> CreateInviteAsync(Guid myId, Guid groupId);
+
+    Task DeleteInviteAsync(Guid myId, Guid groupId);
+
+    Task<InvitePreviewDto> PreviewInviteAsync(Guid myId, string code);
+
+    Task<(ConversationDto Group, bool Joined)> JoinByInviteAsync(Guid myId, string code);
+
     Task<ConversationDto> RenameAsync(Guid myId, Guid groupId, string name);
 
     Task<GroupMemberDto> ChangeRoleAsync(Guid myId, Guid groupId, Guid userId, ParticipantRole role);

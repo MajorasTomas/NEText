@@ -46,6 +46,25 @@ public class GroupsController : ControllerBase
         return Ok(await _groups.RemoveAvatarAsync(User.GetUserId(), id));
     }
 
+    [HttpGet("{id:guid}/invite")]
+    public async Task<ActionResult<GroupInviteDto>> GetInvite(Guid id)
+    {
+        return Ok(await _groups.GetInviteAsync(User.GetUserId(), id));
+    }
+
+    [HttpPost("{id:guid}/invite")]
+    public async Task<ActionResult<GroupInviteDto>> CreateInvite(Guid id)
+    {
+        return Ok(await _groups.CreateInviteAsync(User.GetUserId(), id));
+    }
+
+    [HttpDelete("{id:guid}/invite")]
+    public async Task<IActionResult> DeleteInvite(Guid id)
+    {
+        await _groups.DeleteInviteAsync(User.GetUserId(), id);
+        return NoContent();
+    }
+
     [HttpDelete("{id:guid}")]
     public async Task<IActionResult> Delete(Guid id)
     {

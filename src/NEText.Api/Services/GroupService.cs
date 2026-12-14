@@ -1,4 +1,6 @@
+using System.Buffers.Text;
 using System.Linq.Expressions;
+using System.Security.Cryptography;
 using Microsoft.EntityFrameworkCore;
 using NEText.Api.Data;
 using NEText.Api.Dtos;
@@ -234,6 +236,78 @@ public class GroupService : IGroupService
         }
         return await _conversations.GetAsync(myId, groupId);
     }
+
+    public async Task<GroupInviteDto> GetInviteAsync(Guid myId, Guid groupId)
+    {
+        var me = await RequireAdminAsync(myId, groupId);
+        return me.Conversation.InviteCode is string code
+            ? new GroupInviteDto(code)
+            : throw new NotFoundException("This group has no invite link yet.");
+    }
+
+    public async Task<GroupInviteDto> CreateInviteAsync(Guid myId, Guid groupId)
+    {
+        var me = await RequireAdminAsync(myId, groupId);
+        me.Conversation.InviteCode = Base64Url.EncodeToString(RandomNumberGenerator.GetBytes(12));
+        await _db.SaveChangesAsync();
+        return new GroupInviteDto(me.Conversation.InviteCode);
+    }
+
+    public async Task DeleteInviteAsync(Guid myId, Guid groupId)
+    {
+        var me = await RequireAdminAsync(myId, groupId);
+        if (me.Conversation.InviteCode is not null)
+        {
+            me.Conversation.InviteCode = null;
+            await _db.SaveChangesAsync();
+        }
+    }
+
+    public async Task<InvitePreviewDto> PreviewInviteAsync(Guid myId, string code)
+    {
+        return await _db.Conversations
+                   .Where(c => c.InviteCode == code && c.Type == ConversationType.Group)
+                   .Select(c => new InvitePreviewDto(
+                       c.Id,
+                       c.Name ?? "Group",
+                       Avatars.UrlFor(c.AvatarId),
+                       c.Participants.Count,
+                       c.Participants.Any(p => p.UserId == myId)))
+                   .FirstOrDefaultAsync()
+               ?? throw new NotFoundException(InvalidInviteMessage);
+    }
+
+    public async Task<(ConversationDto Group, bool Joined)> JoinByInviteAsync(Guid myId, string code)
+    {
+        var group = await _db.Conversations
+                        .FirstOrDefaultAsync(c => c.InviteCode == code && c.Type == ConversationType.Group)
+                    ?? throw new NotFoundException(InvalidInviteMessage);
+
+        if (await _db.ConversationParticipants.AnyAsync(p => p.ConversationId == group.Id && p.UserId == myId))
+        {
+            return (await _conversations.GetAsync(myId, group.Id), false);
+        }
+        if (await _db.ConversationParticipants.CountAsync(p => p.ConversationId == group.Id) >= MaxMembers)
+        {
+            throw new ConflictException($"The group is full ({MaxMembers} members).");
+        }
+
+        var now = DateTime.UtcNow;
+        _db.ConversationParticipants.Add(new ConversationParticipant
+        {
+            ConversationId = group.Id,
+            UserId = myId,
+            Role = ParticipantRole.Member,
+            JoinedAtUtc = now,
+            LastReadAtUtc = now
+        });
+        await _db.SaveChangesAsync();
+        await NotifyMembersAsync(group.Id);
+
+        return (await _conversations.GetAsync(myId, group.Id), true);
+    }
+
+    private const string InvalidInviteMessage = "This invite link is invalid or was turned off.";
 
     public async Task<ConversationDto> RenameAsync(Guid myId, Guid groupId, string name)
     {

@@ -57,21 +57,48 @@ public record MessageDto(
 
     public IReadOnlyList<ReactionDto> Reactions { get; init; } = [];
 
-    public ReplyPreviewDto? ReplyTo { get; init; }
+    public MessagePreviewDto? ReplyTo { get; init; }
+
+    public bool IsForwarded { get; init; }
+
+    public DateTime? PinnedAtUtc { get; init; }
+
+    public IReadOnlyList<UserRefDto> Mentions { get; init; } = [];
+
+    public PollDto? Poll { get; init; }
+
+    public LinkPreviewDto? LinkPreview { get; init; }
+
+    public bool IsMentioned(Guid? userId) => userId is Guid id && Mentions.Any(mention => mention.UserId == id);
 }
 
-public record ReplyPreviewDto(
+public record MessagePreviewDto(
     Guid Id,
     Guid SenderId,
     string SenderUsername,
     string? Text,
     bool IsDeleted,
     int AttachmentCount,
-    bool IsVoice);
+    bool IsVoice,
+    bool HasFiles);
+
+public record UserRefDto(Guid UserId, string Username);
+
+public record PollDto(bool AllowMultiple, IReadOnlyList<PollOptionDto> Options);
+
+public record PollOptionDto(Guid Id, string Text, IReadOnlyList<UserRefDto> Voters);
+
+public record LinkPreviewDto(string Url, string Title, string? Description, string? SiteName, string? ImageUrl);
+
+public record GroupInviteDto(string Code);
+
+public record InvitePreviewDto(Guid GroupId, string Name, string? AvatarUrl, int MemberCount, bool IsMember);
 
 public record ReactionDto(Guid UserId, string Username, string Emoji);
 
 public record ImageUpload(string FileName, string ContentType, byte[] Content);
+
+public record FileUpload(string FileName, byte[] Content);
 
 public record AttachmentDto(
     Guid Id,
@@ -85,6 +112,17 @@ public record AttachmentDto(
     int? DurationMs)
 {
     public bool IsAudio => ContentType.StartsWith("audio/", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsImage => ContentType.StartsWith("image/", StringComparison.OrdinalIgnoreCase);
+
+    public bool IsFile => !IsAudio && !IsImage;
+
+    public string Size => SizeBytes switch
+    {
+        < 1024 => $"{SizeBytes} B",
+        < 1024 * 1024 => $"{SizeBytes / 1024.0:0.#} KB",
+        _ => $"{SizeBytes / 1024.0 / 1024.0:0.#} MB"
+    };
 }
 
 public record ConversationDto(
@@ -97,8 +135,15 @@ public record ConversationDto(
     MessageDto? LastMessage,
     int UnreadCount,
     DateTime CreatedAtUtc,
-    IReadOnlyList<ReadReceiptDto> ReadReceipts)
+    IReadOnlyList<ReadReceiptDto> ReadReceipts,
+    DateTime? MutedUntilUtc,
+    MessagePreviewDto? PinnedMessage,
+    int PinnedCount)
 {
+    public bool IsMuted => MutedUntilUtc > DateTime.UtcNow;
+
+    public bool IsMutedForever => MutedUntilUtc?.Year >= 9999;
+
     public string Title => Type == ConversationType.Group
         ? Name ?? "Group"
         : OtherUser?.Username ?? "Unknown user";

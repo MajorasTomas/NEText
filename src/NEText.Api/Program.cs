@@ -10,6 +10,7 @@ using NEText.Api.Data;
 using NEText.Api.Entities;
 using NEText.Api.Errors;
 using NEText.Api.Hubs;
+using NEText.Api.LinkPreviews;
 using NEText.Api.OpenApi;
 using NEText.Api.Services;
 using NEText.Api.Storage;
@@ -103,6 +104,11 @@ builder.Services.AddScoped<IBlockService, BlockService>();
 builder.Services.AddScoped<IFriendService, FriendService>();
 builder.Services.AddScoped<IConversationService, ConversationService>();
 builder.Services.AddScoped<IGroupService, GroupService>();
+
+builder.Services.AddSingleton<LinkPreviewQueue>();
+builder.Services.AddSingleton<ILinkPreviewFetcher, HttpLinkPreviewFetcher>();
+builder.Services.AddScoped<LinkPreviewService>();
+builder.Services.AddHostedService<LinkPreviewWorker>();
 
 var app = builder.Build();
 

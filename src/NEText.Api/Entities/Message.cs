@@ -20,7 +20,17 @@ public class Message
     public Guid? ReplyToMessageId { get; set; }
     public Message? ReplyTo { get; set; }
 
+    public bool IsForwarded { get; set; }
+
+    public DateTime? PinnedAtUtc { get; set; }
+
     public List<Attachment> Attachments { get; set; } = new();
 
     public List<MessageReaction> Reactions { get; set; } = new();
+
+    public List<MessageMention> Mentions { get; set; } = new();
+
+    public Poll? Poll { get; set; }
+
+    public LinkPreview? LinkPreview { get; set; }
 }
